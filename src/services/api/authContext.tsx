@@ -1,3 +1,4 @@
+import { primaryRole } from "@/services/roleHome";
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { jwtDecode } from "jwt-decode";
 import {
@@ -80,10 +81,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           const decoded = jwtDecode<JwtPayload>(accessToken);
           decodedRole =
-            (decoded?.role as string | undefined) ||
-            (decoded?.[
+            primaryRole(decoded?.role ?? decoded?.[
               "http://schemas.microsoft.com/ws/2008/06/identity/claims/role"
-            ] as string | undefined);
+            ]);
           decodedSub = decoded?.sub;
         } catch (err) {
           console.warn("Could not decode access token", err);
@@ -207,6 +207,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 /**
  * Hook to access auth context.
  */
+// Provider and consumer hook intentionally share this module; this affects development HMR only.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth(): AuthContextProps {
   const context = useContext(AuthContext);
   if (!context) {

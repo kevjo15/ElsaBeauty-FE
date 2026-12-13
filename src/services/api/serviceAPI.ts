@@ -3,13 +3,8 @@ import { GET_ALL_SERVICES_URL } from "./apiUrl";
 import { Service, ServiceInput } from "./types";
 
 export const getAllServices = async (): Promise<Service[]> => {
-  try {
-    const response = await api.get<Service[]>(GET_ALL_SERVICES_URL);
-    return response.data;
-  } catch (error) {
-    console.error("Failed to fetch services:", error);
-    return [];
-  }
+  const response = await api.get<Service[]>(GET_ALL_SERVICES_URL);
+  return response.data ?? [];
 };
 
 // Admin-CRUD. Fel kastas vidare så formuläret kan visa API:ts meddelande.

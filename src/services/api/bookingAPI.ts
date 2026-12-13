@@ -1,3 +1,4 @@
+import { BOOKING_LOCATION_HEADER } from "@/services/bookingLocation";
 import {
   GET_AVAILABLE_SLOTS_URL,
   CREATE_BOOKING_URL,
@@ -8,14 +9,23 @@ import {
   ASSIGN_EMPLOYEE_URL,
   GET_BOOKING_BY_ID_URL,
   API_BASE_URL,
+  RECEPTION_DAY_URL,
+  RECEPTION_BOOKINGS_URL,
+  RECEPTION_CUSTOMERS_URL,
+  getReceptionWorkflowStatusUrl,
 } from "./apiUrl";
 import { api } from "./apiService";
+import { isAxiosError } from "axios";
 import {
   TimeSlot,
   DaySlots,
   BookingRequest,
   BookingResponse,
   BookingsReport,
+  ReceptionWorkflowStatus,
+  ReceptionCustomer,
+  CreateReceptionCustomerRequest,
+  CreateReceptionBookingRequest,
 } from "./types";
 
 /**
@@ -60,27 +70,25 @@ export async function downloadBookingsReportCsv(
 export async function getAvailableTimeSlots(
   serviceId: string,
   employeeId: string,
-  date: string
+  date: string,
+  locationSlug?: string
 ): Promise<TimeSlot[]> {
-  try {
-    const response = await api.get<DaySlots[]>(GET_AVAILABLE_SLOTS_URL, {
-      params: { serviceId, employeeId, date },
-    });
+  const response = await api.get<DaySlots[]>(GET_AVAILABLE_SLOTS_URL, {
+    params: { serviceId, employeeId, date },
+    ...(locationSlug ? { headers: { [BOOKING_LOCATION_HEADER]: locationSlug } } : {}),
+  });
 
-    const availableSlots: TimeSlot[] = [];
-    response.data.forEach((day) => {
-      day.availableSlots.forEach((slot) => {
-        if (slot.isAvailable) {
-          availableSlots.push(slot);
-        }
-      });
+  const availableSlots: TimeSlot[] = [];
+  (response.data ?? []).forEach((day) => {
+    day.availableSlots.forEach((slot) => {
+      if (slot.startTime.slice(0, 10) !== date) return;
+      if (slot.isAvailable) {
+        availableSlots.push(slot);
+      }
     });
+  });
 
-    return availableSlots;
-  } catch (error) {
-    console.error("Failed to fetch available time slots:", error);
-    return [];
-  }
+  return availableSlots;
 }
 
 /**
@@ -115,18 +123,33 @@ export async function finalizePaymentBooking(
  * Gets bookings for the current user.
  */
 export async function getMyBookings(): Promise<BookingResponse[]> {
-  try {
-    const response = await api.get<BookingResponse[]>(GET_MY_BOOKINGS_URL);
-    return Array.isArray(response.data) ? response.data : [];
-  } catch (error) {
-    console.error("Failed to fetch my bookings:", error);
-    return [];
-  }
+  const response = await api.get<BookingResponse[]>(GET_MY_BOOKINGS_URL);
+  return Array.isArray(response.data) ? response.data : [];
 }
 
 /**
  * Cancels a booking by ID.
  */
+/**
+ * Flyttar en egen bokning till en ny tid. Behandling och medarbetare behålls —
+ * servern prövar om tiden och behåller den gamla om den nya inte går igenom.
+ */
+export async function rescheduleBooking(
+  booking: Pick<BookingResponse, "id" | "serviceId" | "employeeId">,
+  slot: Pick<TimeSlot, "startTime" | "endTime">
+): Promise<BookingResponse> {
+  const response = await api.put<BookingResponse>(
+    `${CANCEL_BOOKING_URL}/${booking.id}`,
+    {
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+      serviceId: booking.serviceId,
+      employeeId: booking.employeeId,
+    }
+  );
+  return response.data;
+}
+
 export async function cancelBooking(bookingId: string): Promise<boolean> {
   try {
     await api.delete(`${CANCEL_BOOKING_URL}/${bookingId}`);
@@ -144,19 +167,14 @@ export async function getMyAssignedBookings(
   from?: Date,
   to?: Date
 ): Promise<BookingResponse[]> {
-  try {
-    const params: Record<string, string> = {};
-    if (from) params.from = from.toISOString();
-    if (to) params.to = to.toISOString();
+  const params: Record<string, string> = {};
+  if (from) params.from = from.toISOString();
+  if (to) params.to = to.toISOString();
 
-    const response = await api.get<BookingResponse[]>(GET_MY_ASSIGNED_BOOKINGS_URL, {
-      params,
-    });
-    return response.data ?? [];
-  } catch (error) {
-    console.error("Failed to fetch assigned bookings:", error);
-    return [];
-  }
+  const response = await api.get<BookingResponse[]>(GET_MY_ASSIGNED_BOOKINGS_URL, {
+    params,
+  });
+  return response.data ?? [];
 }
 
 /**
@@ -165,30 +183,67 @@ export async function getMyAssignedBookings(
 export async function assignEmployee(
   bookingId: string,
   employeeId: string
-): Promise<BookingResponse | null> {
-  try {
-    const response = await api.put<BookingResponse>(
-      `${ASSIGN_EMPLOYEE_URL}/${bookingId}/employee`,
-      { employeeId }
-    );
-    return response.data;
-  } catch (error) {
-    console.error("Failed to assign employee:", error);
-    return null;
-  }
+): Promise<BookingResponse> {
+  const response = await api.put<BookingResponse>(
+    `${ASSIGN_EMPLOYEE_URL}/${bookingId}/employee`,
+    { employeeId }
+  );
+  return response.data;
 }
 
 /**
  * Gets all bookings (admin only).
  */
 export async function getAllBookings(): Promise<BookingResponse[]> {
-  try {
-    const response = await api.get<BookingResponse[]>(`${API_BASE_URL}/bookings`);
-    return response.data ?? [];
-  } catch (error) {
-    console.error("Failed to fetch all bookings:", error);
-    return [];
-  }
+  const response = await api.get<BookingResponse[]>(`${API_BASE_URL}/bookings`);
+  return response.data ?? [];
+}
+
+export async function getReceptionDay(date: string): Promise<BookingResponse[]> {
+  const response = await api.get<BookingResponse[]>(RECEPTION_DAY_URL, {
+    params: { date },
+  });
+  return response.data ?? [];
+}
+
+export async function searchReceptionCustomers(
+  query: string
+): Promise<ReceptionCustomer[]> {
+  const response = await api.get<ReceptionCustomer[]>(RECEPTION_CUSTOMERS_URL, {
+    params: { query },
+  });
+  return response.data ?? [];
+}
+
+export async function createReceptionCustomer(
+  customer: CreateReceptionCustomerRequest
+): Promise<ReceptionCustomer> {
+  const response = await api.post<ReceptionCustomer>(
+    RECEPTION_CUSTOMERS_URL,
+    customer
+  );
+  return response.data;
+}
+
+export async function createReceptionBooking(
+  booking: CreateReceptionBookingRequest
+): Promise<BookingResponse> {
+  const response = await api.post<BookingResponse>(
+    RECEPTION_BOOKINGS_URL,
+    booking
+  );
+  return response.data;
+}
+
+export async function setReceptionWorkflowStatus(
+  bookingId: string,
+  status: ReceptionWorkflowStatus
+): Promise<BookingResponse> {
+  const response = await api.put<BookingResponse>(
+    getReceptionWorkflowStatusUrl(bookingId),
+    { status }
+  );
+  return response.data;
 }
 
 /**
@@ -203,7 +258,7 @@ export async function getBookingById(
     );
     return response.data ?? null;
   } catch (error) {
-    console.error("Failed to fetch booking by id:", error);
-    return null;
+    if (isAxiosError(error) && error.response?.status === 404) return null;
+    throw error;
   }
 }

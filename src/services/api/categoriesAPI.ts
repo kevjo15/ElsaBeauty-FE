@@ -6,27 +6,17 @@ import {
 import { Category, CategoryWithServices } from "./types";
 
 export const getAllCategories = async (): Promise<Category[]> => {
-  try {
-    const response = await api.get<Category[]>(GET_ALL_CATEGORIES_URL);
-    return response.data;
-  } catch (error) {
-    console.error("Failed to fetch categories:", error);
-    return [];
-  }
+  const response = await api.get<Category[]>(GET_ALL_CATEGORIES_URL);
+  return response.data ?? [];
 };
 
 export const getCategoriesWithServices = async (): Promise<
   CategoryWithServices[]
 > => {
-  try {
-    const response = await api.get<CategoryWithServices[]>(
-      GET_CATEGORIES_WITH_SERVICES_URL
-    );
-    return response.data;
-  } catch (error) {
-    console.error("Failed to fetch categories with services:", error);
-    return [];
-  }
+  const response = await api.get<CategoryWithServices[]>(
+    GET_CATEGORIES_WITH_SERVICES_URL
+  );
+  return response.data ?? [];
 };
 
 // Admin: kategorihantering. Fel kastas vidare till anroparen.

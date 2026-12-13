@@ -21,6 +21,8 @@ import NotFoundPage from "@/pages/NotFoundPage";
 import ProtectedRoute from "@/components/Protected-route";
 import ScrollToTop from "@/components/ScrollToTop";
 import { AuthProvider } from "@/services/api/authContext";
+import { BusinessContextProvider } from "@/contexts/BusinessContextContext";
+import { BrandProvider } from "@/contexts/BrandContext";
 
 // Import the BookingPage
 import BookingPage from "@/pages/BookingPage";
@@ -38,7 +40,9 @@ import CustomerDashboard from "@/pages/CustomerDashboard";
 function App() {
   return (
     <Router>
+      <BrandProvider>
       <AuthProvider>
+        <BusinessContextProvider>
         <SignalRProvider>
         <ChatStateProvider>
         <ThemeProvider>
@@ -139,7 +143,9 @@ function App() {
         </ThemeProvider>
         </ChatStateProvider>
         </SignalRProvider>
+        </BusinessContextProvider>
       </AuthProvider>
+      </BrandProvider>
     </Router>
   );
 }

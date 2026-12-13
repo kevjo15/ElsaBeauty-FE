@@ -1,6 +1,10 @@
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from "axios";
 import { REFRESH_TOKEN_URL, REVOKE_REFRESH_TOKEN_URL } from "@/services/api/apiUrl";
 import { getAccessToken, setAccessToken, clearAccessToken } from "./tokenStore";
+import {
+  BOOKING_LOCATION_HEADER,
+  currentLocationSlug,
+} from "@/services/bookingLocation";
 
 /**
  * Flag to prevent multiple simultaneous refresh attempts.
@@ -31,13 +35,18 @@ async function requestAccessTokenRefresh(): Promise<string | null> {
 
   refreshRequestPromise = (async () => {
     try {
-      const response = await axios.post<{ accessToken: string }>(
+      const refresh = () => axios.post<{ accessToken: string }>(
         REFRESH_TOKEN_URL,
         {},
         {
           withCredentials: true,
         }
       );
+      // Cookies are shared across tabs. Serialize rotation in the browser too,
+      // so two legitimate tabs do not present the same one-use refresh token.
+      const response = typeof navigator !== "undefined" && navigator.locks
+        ? await navigator.locks.request("elsa-beauty-refresh", refresh)
+        : await refresh();
 
       const newToken = response.data.accessToken;
       if (!newToken) {
@@ -86,6 +95,14 @@ api.interceptors.request.use(
     if (token) {
       config.headers.set("Authorization", `Bearer ${token}`);
     }
+
+    // Står en salong i adressen ska varje anrop gälla den salongen. Annars
+    // kunde tider visas för en salong och bokningen läggas på en annan.
+    const locationSlug = currentLocationSlug();
+    if (locationSlug && !config.headers.has(BOOKING_LOCATION_HEADER)) {
+      config.headers.set(BOOKING_LOCATION_HEADER, locationSlug);
+    }
+
     return config;
   },
   (error) => Promise.reject(error)
