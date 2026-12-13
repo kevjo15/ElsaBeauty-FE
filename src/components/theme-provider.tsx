@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useBrand } from "@/contexts/BrandContext";
 
 /** Egna teman definierade i src/index.css */
 type ThemeName =
@@ -70,6 +71,7 @@ export function ThemeProvider({
   storageKey = "vite-ui-theme",
   ...props
 }: ThemeProviderProps) {
+  const { profile } = useBrand();
   const [theme, setTheme] = useState<Theme>(
     () => (localStorage.getItem(storageKey) as Theme) || defaultTheme
   );
@@ -91,7 +93,19 @@ export function ThemeProvider({
     root.classList.toggle("dark", mode === "dark");
     root.classList.toggle("light", mode === "light");
     root.style.colorScheme = mode;
-  }, [effectiveTheme, mode]);
+    const primaryColor = accessibleThemeColor(profile.primaryColor, mode);
+    const accentColor = accessibleThemeColor(profile.accentColor, mode);
+    root.style.setProperty("--color-primary", primaryColor);
+    root.style.setProperty(
+      "--color-primary-content",
+      readableContentColor(primaryColor)
+    );
+    root.style.setProperty("--color-accent", accentColor);
+    root.style.setProperty(
+      "--color-accent-content",
+      readableContentColor(accentColor)
+    );
+  }, [effectiveTheme, mode, profile.accentColor, profile.primaryColor]);
 
   const value = {
     theme,
@@ -108,6 +122,58 @@ export function ThemeProvider({
   );
 }
 
+function accessibleThemeColor(hex: string, mode: Mode): string {
+  const surface = mode === "dark" ? "#171217" : "#FFFFFF";
+  if (contrastRatio(hex, surface) >= 4.5) {
+    return hex;
+  }
+
+  const target = mode === "dark" ? "#FFFFFF" : "#000000";
+  for (let targetWeight = 10; targetWeight <= 100; targetWeight += 10) {
+    const candidate = mixHexColors(hex, target, targetWeight / 100);
+    if (contrastRatio(candidate, surface) >= 4.5) {
+      return candidate;
+    }
+  }
+
+  return target;
+}
+
+function readableContentColor(hex: string): "#111827" | "#FFFFFF" {
+  return contrastRatio(hex, "#111827") >= 4.5 ? "#111827" : "#FFFFFF";
+}
+
+function contrastRatio(first: string, second: string): number {
+  const lighter = Math.max(relativeLuminance(first), relativeLuminance(second));
+  const darker = Math.min(relativeLuminance(first), relativeLuminance(second));
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function relativeLuminance(hex: string): number {
+  const weights = [0.2126, 0.7152, 0.0722];
+  return [1, 3, 5]
+    .map((start) => Number.parseInt(hex.slice(start, start + 2), 16) / 255)
+    .map((channel) =>
+      channel <= 0.03928
+        ? channel / 12.92
+        : ((channel + 0.055) / 1.055) ** 2.4
+    )
+    .reduce((total, channel, index) => total + channel * weights[index], 0);
+}
+
+function mixHexColors(first: string, second: string, secondWeight: number): string {
+  const channel = (start: number) => Math.round(
+    Number.parseInt(first.slice(start, start + 2), 16) * (1 - secondWeight)
+      + Number.parseInt(second.slice(start, start + 2), 16) * secondWeight
+  );
+  return `#${[1, 3, 5]
+    .map(channel)
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+// Provider and consumer hook intentionally share this module; this affects development HMR only.
+// eslint-disable-next-line react-refresh/only-export-components
 export const useTheme = () => {
   const ctx = useContext(ThemeProviderContext);
   if (ctx === undefined)

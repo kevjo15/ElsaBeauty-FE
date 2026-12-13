@@ -36,6 +36,23 @@
   }
 }
 
+/* Respektera operativsystemets rörelseinställning utan att ta bort innehåll
+   eller förändra komponenternas tillstånd. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* ============================================================
    ElsaBeauty — varumärkestema (ljust). Rosé, champagne, ivory.
    Håll namnen i synk med theme-provider.tsx och FOUC-guarden
@@ -104,8 +121,9 @@
   --color-base-300: oklch(29% 0.02 325);
   --color-base-content: oklch(93% 0.012 78);
 
-  /* Ljus rosé mot mörk bas */
-  --color-primary: oklch(75% 0.11 15);
+  /* Ljus rosé mot mörk bas. Mättnaden är medvetet hög: en pastell med mörk
+     text läses som en utgråad kontroll och får knappar att se avaktiverade ut. */
+  --color-primary: oklch(73% 0.17 15);
   --color-primary-content: oklch(22% 0.06 15);
 
   /* Champagne */
