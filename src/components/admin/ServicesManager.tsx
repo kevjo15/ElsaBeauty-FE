@@ -58,12 +58,12 @@ const serviceSchema = z
       .max(50, "Högst 50 tecken"),
     description: z.string().max(500, "Högst 500 tecken"),
     durationMinutes: z.coerce
-      .number({ invalid_type_error: "Ange längd i minuter" })
+      .number({ error: "Ange längd i minuter" })
       .int("Ange hela minuter")
       .positive("Måste vara minst 1 minut")
       .max(1439, "Högst 23 h 59 min"),
     price: z.coerce
-      .number({ invalid_type_error: "Ange ett pris" })
+      .number({ error: "Ange ett pris" })
       .positive("Priset måste vara större än 0"),
     categoryId: z.string(),
     newCategoryName: z.string(),
@@ -102,7 +102,7 @@ const ServicesManager: React.FC = () => {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const form = useForm<ServiceFormValues>({
+  const form = useForm<z.input<typeof serviceSchema>, unknown, ServiceFormValues>({
     resolver: zodResolver(serviceSchema),
     defaultValues: emptyForm,
   });
