@@ -1,6 +1,15 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, CheckCheck, Trash2, Calendar, MessageCircle, X } from "lucide-react";
+import {
+  Bell,
+  Calendar,
+  CheckCheck,
+  CreditCard,
+  MessageCircle,
+  Trash2,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { sv } from "date-fns/locale";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -8,6 +17,7 @@ import { useAuth } from "@/services/api/authContext";
 import { NotificationType } from "@/services/api/types";
 import type { AppNotification } from "@/services/api/types";
 import { resolveChatBooking } from "@/services/chat/resolveChatBooking";
+import { toast } from "sonner";
 
 type FilterType = "all" | "bookings" | "messages";
 const PAGE_SIZE = 8;
@@ -18,6 +28,10 @@ function NotificationIcon({ type }: { type: NotificationType }) {
       return <MessageCircle className="h-4 w-4 text-primary shrink-0" />;
     case NotificationType.BookingCancellation:
       return <X className="h-4 w-4 text-error shrink-0" />;
+    case NotificationType.NoShowFeeCharged:
+      return <CreditCard className="h-4 w-4 text-warning shrink-0" />;
+    case NotificationType.PaymentFailed:
+      return <TriangleAlert className="h-4 w-4 text-error shrink-0" />;
     default:
       return <Calendar className="h-4 w-4 text-success shrink-0" />;
   }
@@ -110,7 +124,10 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ userId }) => {
     notifications,
     unreadCount,
     loading,
+    error,
+    connectionStatus,
     freshIds,
+    retry,
     markAsRead,
     markAllAsRead,
     clearAllFreshIds,
@@ -123,6 +140,8 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ userId }) => {
   const [filter, setFilter] = useState<FilterType>("all");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
   const role = user?.role?.toLowerCase() ?? "";
 
   // Clear freshIds when dropdown closes — user has seen the notifications
@@ -149,6 +168,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ userId }) => {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
 
@@ -171,11 +191,18 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ userId }) => {
             !!candidate.bookingId
         )?.bookingId;
 
-      const resolvedBooking = await resolveChatBooking({
-        bookingId: relatedBookingId,
-        conversationId: n.conversationId,
-        role,
-      });
+      let resolvedBooking = null;
+      try {
+        resolvedBooking = await resolveChatBooking({
+          bookingId: relatedBookingId,
+          conversationId: n.conversationId,
+          role,
+        });
+      } catch {
+        toast.error(
+          "Kunde inte hämta bokningsdetaljer. Chattvyn öppnas ändå."
+        );
+      }
 
       // Controlled aggressive UX:
       // mark the conversation as read immediately, then navigate.
@@ -209,13 +236,19 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ userId }) => {
       className={`dropdown dropdown-end ${open ? "dropdown-open" : ""}`}
     >
       <button
+        ref={triggerRef}
         type="button"
         className="btn btn-ghost btn-circle relative list-none [&::-webkit-details-marker]:hidden"
         onClick={() => setOpen((prev) => !prev)}
-        aria-haspopup="menu"
+        aria-label={
+          unreadCount > 0
+            ? `Öppna notifikationer, ${unreadCount} olästa`
+            : "Öppna notifikationer"
+        }
         aria-expanded={open}
+        aria-controls={panelId}
       >
-        <Bell className="h-5 w-5" />
+        <Bell className="h-5 w-5" aria-hidden="true" />
         {unreadCount > 0 && (
           <span className="badge badge-primary badge-xs absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] text-[10px] flex items-center justify-center">
             {unreadCount > 9 ? "9+" : unreadCount}
@@ -225,8 +258,10 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ userId }) => {
 
       {open && (
       <div
-        className="dropdown-content z-[50] mt-2 w-80 bg-base-100 rounded-xl shadow-xl border border-base-300 flex flex-col max-h-[520px]"
-        role="menu"
+        id={panelId}
+        className="dropdown-content z-[50] mt-2 w-[min(20rem,calc(100vw-1rem))] bg-base-100 rounded-xl shadow-xl border border-base-300 flex flex-col max-h-[520px]"
+        role="region"
+        aria-label="Notifikationer"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-base-300">
@@ -241,6 +276,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ userId }) => {
               <button
                 className="btn btn-ghost btn-xs tooltip tooltip-left"
                 data-tip="Markera alla notiser och meddelanden som lästa"
+                aria-label="Markera alla notiser och meddelanden som lästa"
                 onClick={(e) => { e.preventDefault(); markAllAsRead(); }}
               >
                 <CheckCheck className="h-3.5 w-3.5" />
@@ -250,6 +286,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ userId }) => {
               <button
                 className="btn btn-ghost btn-xs tooltip tooltip-left"
                 data-tip="Rensa alla"
+                aria-label="Rensa alla notifikationer"
                 onClick={(e) => { e.preventDefault(); clearAll(); }}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -269,16 +306,25 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ userId }) => {
                   : "text-base-content/50 hover:text-base-content/80"
               }`}
               onClick={(e) => { e.preventDefault(); setFilter(f); }}
+              aria-pressed={filter === f}
             >
               {f === "all" ? "Alla" : f === "bookings" ? "Bokningar" : "Meddelanden"}
             </button>
           ))}
         </div>
 
+        {connectionStatus !== "connected" && (
+          <p role="status" className="border-b border-base-300 px-4 py-2 text-xs text-warning">
+            {connectionStatus === "connecting" || connectionStatus === "reconnecting"
+              ? "Återansluter notifikationer…"
+              : "Notifikationer är offline och synkroniseras när anslutningen återkommer."}
+          </p>
+        )}
+
         {/* List */}
         <ul className="overflow-y-auto flex-1 divide-y divide-base-200">
           {loading ? (
-            <li className="flex flex-col gap-3 p-4">
+            <li role="status" aria-label="Laddar notifikationer" className="flex flex-col gap-3 p-4">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="flex items-start gap-3 animate-pulse">
                   <div className="w-4 h-4 rounded-full bg-base-300 mt-0.5 shrink-0" />
@@ -289,6 +335,13 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ userId }) => {
                   </div>
                 </div>
               ))}
+            </li>
+          ) : error ? (
+            <li role="alert" className="flex flex-col items-center gap-3 p-4 text-center">
+              <span>{error}</span>
+              <button type="button" className="btn btn-sm" onClick={() => void retry()}>
+                Försök igen
+              </button>
             </li>
           ) : visible.length === 0 ? (
             <li className="flex flex-col items-center justify-center gap-2 py-10 text-base-content/40">

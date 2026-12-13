@@ -109,9 +109,15 @@ export function ChatStateProvider({ children }: { children: React.ReactNode }) {
       markConversationRead,
       subscribeToConversationRead,
     }),
-    // unreadCounts is the only reactive value; all methods are stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [unreadCounts]
+    [
+      unreadCounts,
+      getActiveConversationId,
+      setActiveConversation,
+      setInitialUnreadCounts,
+      incrementUnread,
+      markConversationRead,
+      subscribeToConversationRead,
+    ]
   );
 
   return (
@@ -121,6 +127,8 @@ export function ChatStateProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Provider and consumer hook intentionally share this module; this affects development HMR only.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useChatState(): ChatStateContextValue {
   const ctx = useContext(ChatStateContext);
   if (!ctx) throw new Error("useChatState must be used inside ChatStateProvider");

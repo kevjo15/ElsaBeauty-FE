@@ -182,6 +182,8 @@ export function SignalRProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Provider and consumer hook intentionally share this module; this affects development HMR only.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useSignalR(): SignalRContextValue {
   return useContext(SignalRContext);
 }

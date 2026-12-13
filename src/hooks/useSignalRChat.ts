@@ -30,7 +30,8 @@ interface UseSignalRChatOptions {
 
 interface UseSignalRChatResult {
   messages: ChatMessage[];
-  sendMessage: (text: string) => Promise<void>;
+  sendMessage: (text: string) => Promise<boolean>;
+  retryHistory: () => void;
   markConversationAsRead: () => void;
   startTyping: () => void;
   stopTyping: () => void;
@@ -38,7 +39,10 @@ interface UseSignalRChatResult {
   status: ConnectionStatus;
   isChatOpen: boolean;
   isLoadingHistory: boolean;
-  error?: string;
+  isSending: boolean;
+  historyError?: string;
+  sendError?: string;
+  connectionError?: string;
 }
 
 export function useSignalRChat({
@@ -48,17 +52,31 @@ export function useSignalRChat({
   bookingMeta,
 }: UseSignalRChatOptions): UseSignalRChatResult {
   const { chatHub, chatStatus } = useSignalR();
-  const chatState = useChatState();
+  const { markConversationRead, setActiveConversation } = useChatState();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-  const [error, setError] = useState<string>();
+  const [isSending, setIsSending] = useState(false);
+  const [historyError, setHistoryError] = useState<string>();
+  const [sendError, setSendError] = useState<string>();
+  const [connectionError, setConnectionError] = useState<string>();
   const [isOtherUserTyping, setIsOtherUserTyping] = useState(false);
+  const [historyRequest, setHistoryRequest] = useState(0);
+  const historyConversationRef = useRef<string | undefined>(undefined);
 
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const retryHistory = useCallback(() => {
+    setHistoryRequest((request) => request + 1);
+  }, []);
 
   useEffect(() => {
     void requestNotificationPermission();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    };
   }, []);
 
   const isChatOpen = useMemo(() => {
@@ -118,21 +136,23 @@ export function useSignalRChat({
   // setActiveConversation only writes to a mutable ref (no React state, no re-renders),
   // so it's safe to call synchronously during render — this eliminates the brief window
   // between mount and useEffect where getActiveConversationId() would return null.
-  chatState.setActiveConversation(conversationId ?? null);
+  setActiveConversation(conversationId ?? null);
   useEffect(() => {
     // Cleanup only: clear the ref when this chat unmounts.
-    return () => chatState.setActiveConversation(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => setActiveConversation(null);
+  }, [setActiveConversation]);
 
   // ── Load chat history ────────────────────────────────────────────────────────
   useEffect(() => {
     if (!conversationId) return;
     let cancelled = false;
+    const conversationChanged = historyConversationRef.current !== conversationId;
+    historyConversationRef.current = conversationId;
 
     const load = async () => {
       setIsLoadingHistory(true);
-      setMessages([]);
+      setHistoryError(undefined);
+      if (conversationChanged) setMessages([]);
       try {
         const history = await fetchConversationMessages(conversationId);
         if (!cancelled) {
@@ -143,7 +163,7 @@ export function useSignalRChat({
           );
         }
       } catch {
-        if (!cancelled) setError("Could not load chat history");
+        if (!cancelled) setHistoryError("Kunde inte hämta chatthistoriken.");
       } finally {
         if (!cancelled) setIsLoadingHistory(false);
       }
@@ -151,7 +171,7 @@ export function useSignalRChat({
 
     void load();
     return () => { cancelled = true; };
-  }, [conversationId]);
+  }, [conversationId, historyRequest]);
 
   // ── Resynka historiken efter återanslutning ─────────────────────────────────
   // SignalR spelar inte upp meddelanden som skickades medan anslutningen var nere
@@ -170,12 +190,17 @@ export function useSignalRChat({
     let cancelled = false;
     void fetchConversationMessages(conversationId)
       .then((history) => {
-        if (cancelled || !history?.length) return;
-        history.forEach(upsertMessage);
+        if (cancelled) return;
+        setHistoryError(undefined);
+        history?.forEach(upsertMessage);
         // Användaren tittar på chatten — kvittera ev. missade meddelanden som lästa.
         requestBulkReadFallback();
       })
-      .catch(() => null); // Nästa återanslutning eller sidladdning försöker igen.
+      .catch(() => {
+        if (!cancelled) {
+          setHistoryError("Anslutningen är tillbaka, men historiken kunde inte synkroniseras.");
+        }
+      });
     return () => { cancelled = true; };
   }, [chatStatus, conversationId, upsertMessage, requestBulkReadFallback]);
 
@@ -185,9 +210,22 @@ export function useSignalRChat({
   useEffect(() => {
     if (!conversationId || !chatHub || chatStatus !== "connected") return;
 
-    void chatHub.invoke("JoinConversation", conversationId).catch(console.error);
+    let active = true;
+    void chatHub
+      .invoke("JoinConversation", conversationId)
+      .then(() => {
+        if (active) setConnectionError(undefined);
+      })
+      .catch(() => {
+        if (active) {
+          setConnectionError(
+            "Realtidsanslutningen till chatten misslyckades. Försök igen när anslutningen återställts."
+          );
+        }
+      });
 
     return () => {
+      active = false;
       void chatHub.invoke("LeaveConversation", conversationId).catch(() => null);
     };
   }, [conversationId, chatHub, chatStatus]);
@@ -207,7 +245,7 @@ export function useSignalRChat({
         // User is currently viewing this chat — mark as read immediately so the
         // badge never increments and the sender gets the read receipt right away.
         if (incoming.id) {
-          chatState.markConversationRead(conversationId);
+          markConversationRead(conversationId);
           if (chatHub && chatHub.state === HubConnectionState.Connected) {
             void chatHub.invoke("MarkMessageAsRead", incoming.id, conversationId).catch(() => {
               requestBulkReadFallback();
@@ -286,25 +324,32 @@ export function useSignalRChat({
     queueReadUpdate,
     applyConversationReadBatch,
     requestBulkReadFallback,
+    currentUserIdRef,
+    markConversationRead,
   ]);
 
   // ── Actions ──────────────────────────────────────────────────────────────────
 
   const sendMessage = useCallback(
     async (text: string) => {
-      if (!conversationId || !currentUserId) return;
+      if (!conversationId || !currentUserId) return false;
       const trimmed = text.trim();
-      if (!trimmed || !isChatOpen) return;
+      if (!trimmed || !isChatOpen) return false;
 
+      setIsSending(true);
+      setSendError(undefined);
       try {
         if (chatHub && chatHub.state === HubConnectionState.Connected) {
           await chatHub.invoke("SendMessage", trimmed, conversationId, bookingId ?? null);
         } else {
           await sendMessageHttp(conversationId, { senderId: currentUserId, content: trimmed });
         }
-      } catch (err) {
-        console.error("Send message failed", err);
-        setError("Could not send message");
+        return true;
+      } catch {
+        setSendError("Meddelandet kunde inte skickas. Texten finns kvar så att du kan försöka igen.");
+        return false;
+      } finally {
+        setIsSending(false);
       }
     },
     [conversationId, currentUserId, bookingId, isChatOpen, chatHub]
@@ -325,6 +370,7 @@ export function useSignalRChat({
   return {
     messages,
     sendMessage,
+    retryHistory,
     markConversationAsRead,
     startTyping,
     stopTyping,
@@ -332,6 +378,9 @@ export function useSignalRChat({
     status: chatStatus,
     isChatOpen,
     isLoadingHistory,
-    error,
+    isSending,
+    historyError,
+    sendError,
+    connectionError,
   };
 }
