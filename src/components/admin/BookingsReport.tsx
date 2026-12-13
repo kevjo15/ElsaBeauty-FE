@@ -54,8 +54,8 @@ const BookingsReport: React.FC = () => {
   };
 
   return (
-    <section className="card bg-base-100 border border-base-300 shadow-sm rounded-xl">
-      <div className="card-body">
+    <section className="card min-w-0 bg-base-100 border border-base-300 shadow-sm rounded-xl">
+      <div className="card-body min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="card-title">
             <BarChart3 className="h-5 w-5 text-primary" />
@@ -65,7 +65,7 @@ const BookingsReport: React.FC = () => {
           <div className="flex flex-wrap items-end gap-2">
             <div>
               <label htmlFor="report-from" className="label py-0">
-                <span className="label-text text-xs">Från</span>
+                <span className="label-text text-xs text-base-content">Från</span>
               </label>
               <input
                 id="report-from"
@@ -78,7 +78,7 @@ const BookingsReport: React.FC = () => {
             </div>
             <div>
               <label htmlFor="report-to" className="label py-0">
-                <span className="label-text text-xs">Till</span>
+                <span className="label-text text-xs text-base-content">Till</span>
               </label>
               <input
                 id="report-to"
@@ -152,9 +152,14 @@ const BookingsReport: React.FC = () => {
 
             {/* Per behandling */}
             {report.perService.length > 0 ? (
-              <div className="mt-4 overflow-x-auto">
-                <table className="table table-sm">
-                  <thead>
+              <div
+                className="mt-4 w-full max-w-full overflow-x-auto rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                role="region"
+                aria-label="Rapport per behandling"
+                tabIndex={0}
+              >
+                <table className="table table-sm w-full table-fixed sm:table-auto">
+                  <thead className="text-base-content">
                     <tr>
                       <th>Behandling</th>
                       <th className="text-right">Antal</th>
@@ -164,13 +169,13 @@ const BookingsReport: React.FC = () => {
                   <tbody>
                     {report.perService.map((line) => (
                       <tr key={line.serviceName}>
-                        <td>{line.serviceName}</td>
+                        <td className="break-words">{line.serviceName}</td>
                         <td className="text-right">{line.count}</td>
                         <td className="text-right">{formatKr(line.revenue)}</td>
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot>
+                  <tfoot className="text-base-content">
                     <tr className="font-semibold">
                       <td>Totalt</td>
                       <td className="text-right">{report.totalBookings}</td>
@@ -182,7 +187,7 @@ const BookingsReport: React.FC = () => {
                 </table>
               </div>
             ) : (
-              <p className="mt-4 text-sm text-base-content/60">
+              <p className="mt-4 text-sm text-base-content/70">
                 Inga bokningar i valt intervall.
               </p>
             )}
