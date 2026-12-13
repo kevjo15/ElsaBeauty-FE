@@ -30,12 +30,15 @@ export const useTimeSlots = (
         } catch (error) {
           console.error("Error fetching time slots:", error);
           setError(
-            "Failed to load available time slots. Please try again later."
+            "Kunde inte hämta lediga tider. Försök igen senare."
           );
           setAvailableSlots([]);
         } finally {
           setLoading(false);
         }
+      } else {
+        setAvailableSlots([]);
+        setError(null);
       }
     };
 
