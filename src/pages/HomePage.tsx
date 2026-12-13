@@ -9,6 +9,7 @@ import Testimonials from "@/components/landing/Testimonials";
 import FAQ from "@/components/landing/FAQ";
 import VisitUs from "@/components/landing/VisitUs";
 import CallToAction from "@/components/landing/CallToAction";
+import OurLocations from "@/components/landing/OurLocations";
 import ImageWithFallback from "@/components/ImageWithFallback";
 import { useAuth } from "@/services/api/authContext";
 import elsaHero from "@/assets/elsa-hero.webp";
@@ -53,36 +54,33 @@ const HomePage: React.FC = () => {
                 distriktssköterska som kombinerar vårdens noggrannhet med
                 estetikens känsla. Naturliga resultat, alltid på dina villkor.
               </p>
+              {/* ADR 0022 flyttade bokningen före inloggningen. Startsidan
+                  skickade ändå en utloggad besökare till registrering, så det
+                  enda sättet in i bokningen var via en behandlings detaljsida.
+                  Bokningen är förstahandsvalet oavsett om man är inloggad. */}
               <div className="mt-7 flex flex-wrap gap-3">
-                {isAuthenticated ? (
-                  <>
-                    <Link to="/bookings" className="btn btn-primary btn-lg">
-                      <Calendar className="h-5 w-5" />
-                      Boka behandling
-                    </Link>
-                    <Link to="/services" className="btn btn-ghost btn-lg">
-                      Se behandlingar
-                    </Link>
-                  </>
-                ) : (
-                  <>
-                    <Link to="/register" className="btn btn-primary btn-lg">
-                      <UserPlus className="h-5 w-5" />
-                      Kom igång
-                    </Link>
-                    <Link to="/services" className="btn btn-ghost btn-lg">
-                      Se behandlingar
-                    </Link>
-                  </>
+                <Link to="/bookings" className="btn btn-primary btn-lg">
+                  <Calendar className="h-5 w-5" />
+                  Boka tid
+                </Link>
+                <Link to="/services" className="btn btn-ghost btn-lg">
+                  Se behandlingar
+                </Link>
+                {!isAuthenticated && (
+                  <Link to="/register" className="btn btn-ghost btn-lg">
+                    <UserPlus className="h-5 w-5" />
+                    Skapa konto
+                  </Link>
                 )}
               </div>
               <div className="mt-6 flex items-center gap-2 text-sm text-base-content/70">
                 <span
                   className="flex gap-0.5 text-warning"
+                  role="img"
                   aria-label="4,9 av 5 stjärnor"
                 >
                   {Array.from({ length: 5 }).map((_, i) => (
-                    <Star key={i} className="h-4 w-4 fill-current" />
+                    <Star key={i} className="h-4 w-4 fill-current" aria-hidden="true" />
                   ))}
                 </span>
                 4,9 av 5 från över 300 omdömen
@@ -107,21 +105,26 @@ const HomePage: React.FC = () => {
       </section>
 
       {/* Statistikband */}
-      <section className="border-y border-base-300/60 bg-base-200/70 dark:bg-base-200/50">
+      <section
+        aria-label="Elsa Beauty i siffror"
+        className="border-y border-base-300/60 bg-base-200/70 dark:bg-base-200/50"
+      >
         <div className="container mx-auto px-4">
           <dl className="grid grid-cols-2 md:grid-cols-4 gap-6 py-8 text-center">
             {stats.map((stat) => (
-              <div key={stat.label}>
-                <dt className="sr-only">{stat.label}</dt>
-                <dd className="font-display text-2xl md:text-3xl font-semibold text-primary">
+              <div key={stat.label} className="flex flex-col">
+                <dt className="order-2 mt-1 text-sm text-base-content/70">{stat.label}</dt>
+                <dd className="order-1 font-display text-2xl md:text-3xl font-semibold text-primary">
                   {stat.value}
                 </dd>
-                <p className="mt-1 text-sm text-base-content/70">{stat.label}</p>
               </div>
             ))}
           </dl>
         </div>
       </section>
+
+      {/* Salonger — visas bara när kliniken har fler än en */}
+      <OurLocations />
 
       {/* Om Elsa */}
       <AboutElsa />

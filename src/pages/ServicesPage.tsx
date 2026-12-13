@@ -80,26 +80,34 @@ const ServicesPage: React.FC = () => {
       </section>
 
       {error && (
-        <div className="alert alert-error mb-6">
+        <div role="alert" className="alert alert-error mb-6">
           <span>{error}</span>
         </div>
       )}
 
       {loading && (
-        <section className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 mb-5">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div
-              key={i}
-              className="card ring-1 ring-base-300/60 rounded-xl overflow-hidden"
-            >
-              <div className="skeleton w-full h-40 md:h-44" />
-              <div className="p-4 space-y-2">
-                <div className="skeleton h-4 w-3/4" />
-                <div className="skeleton h-3 w-full" />
-                <div className="skeleton h-3 w-2/3" />
+        <section
+          className="max-w-6xl mx-auto mb-5"
+          role="status"
+          aria-live="polite"
+          aria-label="Laddar behandlingar"
+        >
+          <span className="sr-only">Laddar behandlingar.</span>
+          <div aria-hidden="true" className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div
+                key={i}
+                className="card ring-1 ring-base-300/60 rounded-xl overflow-hidden"
+              >
+                <div className="skeleton w-full h-40 md:h-44" />
+                <div className="p-4 space-y-2">
+                  <div className="skeleton h-4 w-3/4" />
+                  <div className="skeleton h-3 w-full" />
+                  <div className="skeleton h-3 w-2/3" />
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </section>
       )}
 

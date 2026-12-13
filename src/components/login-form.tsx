@@ -31,13 +31,14 @@ export function LoginForm({
 
   const handleResend = async () => {
     setResending(true);
+    setError(null);
     try {
       await resendConfirmation(email);
       toast.success("Nytt bekräftelsemejl skickat — kolla din inkorg");
       setShowResend(false);
       setError(null);
     } catch {
-      toast.error("Kunde inte skicka mejlet. Försök igen.");
+      setError("Kunde inte skicka mejlet. Försök igen.");
     } finally {
       setResending(false);
     }
@@ -55,11 +56,7 @@ export function LoginForm({
       await login(demoEmail, demoPassword);
       navigate("/home");
     } catch (err) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError("An unexpected error occurred");
-      }
+      handleLoginError(err);
     } finally {
       setLoading(false);
     }
@@ -84,22 +81,25 @@ export function LoginForm({
     <div className={`flex flex-col gap-6 ${className}`} {...props}>
       <div className="card bg-base-100 ring-1 ring-base-300/60 shadow-xl">
         <div className="card-body">
-          <h2 className="card-title text-2xl">Logga in</h2>
+          <h1 className="card-title text-2xl">Logga in</h1>
           <p>Ange din e-postadress för att logga in på ditt konto</p>
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} aria-busy={loading || resending}>
             <div className="flex flex-col gap-6">
               {/* Email Field */}
               <div className="form-control w-full">
                 <label htmlFor="email" className="label">
-                  <span className="label-text">E-post</span>
+                  <span className="label-text text-base-content font-medium">E-post</span>
                 </label>
                 <input
                   id="email"
                   type="email"
+                  autoComplete="email"
                   placeholder="namn@exempel.se"
                   className="input input-bordered w-full"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  disabled={loading}
+                  aria-describedby={error ? "login-error" : undefined}
                   required
                 />
               </div>
@@ -108,11 +108,11 @@ export function LoginForm({
               <div className="form-control w-full">
                 <div className="flex items-center justify-between">
                   <label htmlFor="password" className="label">
-                    <span className="label-text">Lösenord</span>
+                    <span className="label-text text-base-content font-medium">Lösenord</span>
                   </label>
                   <Link
                     to="/forgot-password"
-                    className="text-sm underline-offset-4 hover:underline"
+                    className="inline-flex min-h-6 items-center text-sm underline-offset-4 hover:underline"
                   >
                     Glömt lösenordet?
                   </Link>
@@ -120,16 +120,21 @@ export function LoginForm({
                 <input
                   id="password"
                   type="password"
+                  autoComplete="current-password"
                   className="input input-bordered w-full"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  disabled={loading}
+                  aria-describedby={error ? "login-error" : undefined}
                   required
                 />
               </div>
 
               {/* Error Message */}
               {error && (
-                <p className="text-sm text-error text-center">{error}</p>
+                <p id="login-error" role="alert" className="text-sm text-error text-center">
+                  {error}
+                </p>
               )}
 
               {/* Obekräftad adress: erbjud nytt bekräftelsemejl */}
@@ -141,9 +146,9 @@ export function LoginForm({
                   disabled={resending}
                 >
                   {resending ? (
-                    <span className="loading loading-spinner loading-xs" />
+                    <span className="loading loading-spinner loading-xs" aria-hidden="true" />
                   ) : null}
-                  Skicka nytt bekräftelsemejl
+                  {resending ? "Skickar bekräftelsemejl..." : "Skicka nytt bekräftelsemejl"}
                 </button>
               )}
 
@@ -169,7 +174,7 @@ export function LoginForm({
           </form>
 
           {/* Demo accounts */}
-          <div className="divider text-xs text-base-content/50">Testa med demokonto</div>
+          <div className="divider text-xs text-base-content/70">Testa med demokonto</div>
           <div className="flex gap-2 justify-center">
             {DEMO_ACCOUNTS.map((account) => (
               <button

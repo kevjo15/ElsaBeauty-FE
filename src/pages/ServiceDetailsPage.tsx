@@ -16,7 +16,7 @@ import {
 
 const ServiceDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { services, error } = useServices();
+  const { services, error, loading } = useServices();
 
   const service = useMemo(
     () => services.find((s) => s.id === id),
@@ -65,17 +65,25 @@ const ServiceDetailsPage: React.FC = () => {
           </Link>
         </div>
 
-        {error && (
-          <div className="alert alert-error mb-6">
-            <span>{error}</span>
+        {loading ? (
+          <div role="status" className="relative">
+            <h1 className="sr-only">Behandling</h1>
+            <div className="skeleton h-64 w-full" aria-hidden="true" />
+            <span className="sr-only">Laddar behandling...</span>
           </div>
-        )}
-
-        {!service && !error ? (
-          <div className="skeleton h-64 w-full" />
+        ) : error ? (
+          <div>
+            <h1 className="mb-4 text-3xl font-bold">Behandling</h1>
+            <div role="alert" className="alert alert-error mb-6">
+              <span>{error}</span>
+            </div>
+          </div>
         ) : !service ? (
-          <div className="alert">
-            <span>Behandling kunde inte hittas.</span>
+          <div>
+            <h1 className="mb-4 text-3xl font-bold">Behandling kunde inte hittas</h1>
+            <p className="text-base-content/70">
+              Kontrollera länken eller gå tillbaka till behandlingarna.
+            </p>
           </div>
         ) : (
           <article className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8">

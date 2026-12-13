@@ -69,9 +69,9 @@ const ResetPasswordPage = () => {
               <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-warning/10 text-warning ring-1 ring-warning/20">
                 <TriangleAlert className="h-7 w-7" />
               </div>
-              <h2 className="card-title justify-center text-2xl">
+              <h1 className="card-title justify-center text-2xl">
                 Länken är ofullständig
-              </h2>
+              </h1>
               <p className="mt-2 text-base-content/70">
                 Öppna länken från mejlet igen, eller begär en ny
                 återställningslänk.
@@ -84,7 +84,7 @@ const ResetPasswordPage = () => {
             <>
               <div className="flex items-center gap-2">
                 <KeyRound className="h-5 w-5 text-primary" />
-                <h2 className="card-title text-2xl">Välj nytt lösenord</h2>
+                <h1 className="card-title text-2xl">Välj nytt lösenord</h1>
               </div>
               <p className="text-base-content/70">
                 Nytt lösenord för <span className="font-medium">{email}</span>.
@@ -93,7 +93,13 @@ const ResetPasswordPage = () => {
               <form
                 onSubmit={form.handleSubmit(onSubmit)}
                 className="mt-2 flex flex-col gap-5"
+                aria-busy={form.formState.isSubmitting}
               >
+                {Object.keys(form.formState.errors).length > 0 && (
+                  <p role="alert" className="sr-only">
+                    Kontrollera de markerade fälten.
+                  </p>
+                )}
                 <div className="form-control w-full">
                   <label htmlFor="newPassword" className="label">
                     <span className="label-text">Nytt lösenord</span>
@@ -103,10 +109,13 @@ const ResetPasswordPage = () => {
                     type="password"
                     autoComplete="new-password"
                     className="input input-bordered w-full"
+                    disabled={form.formState.isSubmitting}
+                    aria-invalid={Boolean(form.formState.errors.newPassword)}
+                    aria-describedby={form.formState.errors.newPassword ? "newPassword-error" : undefined}
                     {...form.register("newPassword")}
                   />
                   {form.formState.errors.newPassword && (
-                    <p className="mt-1 text-sm text-error">
+                    <p id="newPassword-error" className="mt-1 text-sm text-error">
                       {form.formState.errors.newPassword.message}
                     </p>
                   )}
@@ -121,17 +130,20 @@ const ResetPasswordPage = () => {
                     type="password"
                     autoComplete="new-password"
                     className="input input-bordered w-full"
+                    disabled={form.formState.isSubmitting}
+                    aria-invalid={Boolean(form.formState.errors.confirmNewPassword)}
+                    aria-describedby={form.formState.errors.confirmNewPassword ? "confirmNewPassword-error" : undefined}
                     {...form.register("confirmNewPassword")}
                   />
                   {form.formState.errors.confirmNewPassword && (
-                    <p className="mt-1 text-sm text-error">
+                    <p id="confirmNewPassword-error" className="mt-1 text-sm text-error">
                       {form.formState.errors.confirmNewPassword.message}
                     </p>
                   )}
                 </div>
 
                 {serverError && (
-                  <p className="text-sm text-error text-center">{serverError}</p>
+                  <p role="alert" className="text-sm text-error text-center">{serverError}</p>
                 )}
 
                 <button
@@ -140,9 +152,9 @@ const ResetPasswordPage = () => {
                   disabled={form.formState.isSubmitting}
                 >
                   {form.formState.isSubmitting ? (
-                    <span className="loading loading-spinner loading-sm" />
+                    <span className="loading loading-spinner loading-sm" aria-hidden="true" />
                   ) : null}
-                  Uppdatera lösenord
+                  {form.formState.isSubmitting ? "Uppdaterar lösenord..." : "Uppdatera lösenord"}
                 </button>
               </form>
 

@@ -72,20 +72,22 @@ export default function RegisterPage() {
         <div className="card bg-base-100 ring-1 ring-base-300/60 shadow-xl">
           <div className="card-body text-center py-10">
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/20">
-              <MailCheck className="h-7 w-7" />
+              <MailCheck className="h-7 w-7" aria-hidden="true" />
             </div>
-            <h2 className="card-title justify-center text-2xl">
-              Kolla din inkorg!
-            </h2>
-            <p className="mt-2 text-base-content/70">
-              Vi har skickat ett bekräftelsemejl till{" "}
-              <span className="font-medium">{registeredEmail}</span>. Klicka på
-              länken i mejlet för att aktivera ditt konto.
-            </p>
-            <p className="mt-1 text-sm text-base-content/60">
-              Inget mejl? Titta i skräpposten, eller försök logga in så kan du
-              begära ett nytt.
-            </p>
+            <div role="status" aria-live="polite">
+              <h1 className="card-title justify-center text-2xl">
+                Kolla din inkorg!
+              </h1>
+              <p className="mt-2 text-base-content/70">
+                Vi har skickat ett bekräftelsemejl till{" "}
+                <span className="font-medium">{registeredEmail}</span>. Klicka på
+                länken i mejlet för att aktivera ditt konto.
+              </p>
+              <p className="mt-1 text-sm text-base-content/60">
+                Inget mejl? Titta i skräpposten, eller försök logga in så kan du
+                begära ett nytt.
+              </p>
+            </div>
             <Link to="/login" className="btn btn-primary mt-6 mx-auto">
               Till inloggningen
             </Link>
@@ -99,12 +101,21 @@ export default function RegisterPage() {
     <AuthLayout>
       <div className="card bg-base-100 ring-1 ring-base-300/60 shadow-xl">
         <div className="card-body">
-            <h2 className="card-title text-2xl">Skapa konto</h2>
+            <h1 className="card-title text-2xl">Skapa konto</h1>
             <p className="text-base-content">
               Fyll i formuläret nedan för att skapa ett nytt konto.
             </p>
 
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <form
+              onSubmit={form.handleSubmit(onSubmit)}
+              className="space-y-4"
+              aria-busy={form.formState.isSubmitting}
+            >
+              {Object.keys(form.formState.errors).length > 0 && (
+                <p role="alert" className="sr-only">
+                  Kontrollera de markerade fälten.
+                </p>
+              )}
               <div className="grid gap-4">
                 {/* Förnamn */}
                 <div>
@@ -117,10 +128,12 @@ export default function RegisterPage() {
                     autoComplete="given-name"
                     className="input input-bordered w-full"
                     disabled={form.formState.isSubmitting}
+                    aria-invalid={Boolean(form.formState.errors.firstName)}
+                    aria-describedby={form.formState.errors.firstName ? "firstName-error" : undefined}
                     {...form.register("firstName")}
                   />
                   {form.formState.errors.firstName && (
-                    <p className="text-error text-sm mt-1">
+                    <p id="firstName-error" className="text-error text-sm mt-1">
                       {form.formState.errors.firstName.message}
                     </p>
                   )}
@@ -137,10 +150,12 @@ export default function RegisterPage() {
                     autoComplete="family-name"
                     className="input input-bordered w-full"
                     disabled={form.formState.isSubmitting}
+                    aria-invalid={Boolean(form.formState.errors.lastName)}
+                    aria-describedby={form.formState.errors.lastName ? "lastName-error" : undefined}
                     {...form.register("lastName")}
                   />
                   {form.formState.errors.lastName && (
-                    <p className="text-error text-sm mt-1">
+                    <p id="lastName-error" className="text-error text-sm mt-1">
                       {form.formState.errors.lastName.message}
                     </p>
                   )}
@@ -158,10 +173,12 @@ export default function RegisterPage() {
                     autoComplete="email"
                     className="input input-bordered w-full"
                     disabled={form.formState.isSubmitting}
+                    aria-invalid={Boolean(form.formState.errors.email)}
+                    aria-describedby={form.formState.errors.email ? "register-email-error" : undefined}
                     {...form.register("email")}
                   />
                   {form.formState.errors.email && (
-                    <p className="text-error text-sm mt-1">
+                    <p id="register-email-error" className="text-error text-sm mt-1">
                       {form.formState.errors.email.message}
                     </p>
                   )}
@@ -179,10 +196,12 @@ export default function RegisterPage() {
                     autoComplete="tel"
                     className="input input-bordered w-full"
                     disabled={form.formState.isSubmitting}
+                    aria-invalid={Boolean(form.formState.errors.phoneNumber)}
+                    aria-describedby={form.formState.errors.phoneNumber ? "phoneNumber-error" : undefined}
                     {...form.register("phoneNumber")}
                   />
                   {form.formState.errors.phoneNumber && (
-                    <p className="text-error text-sm mt-1">
+                    <p id="phoneNumber-error" className="text-error text-sm mt-1">
                       {form.formState.errors.phoneNumber.message}
                     </p>
                   )}
@@ -199,10 +218,12 @@ export default function RegisterPage() {
                     autoComplete="new-password"
                     className="input input-bordered w-full"
                     disabled={form.formState.isSubmitting}
+                    aria-invalid={Boolean(form.formState.errors.password)}
+                    aria-describedby={form.formState.errors.password ? "register-password-error" : undefined}
                     {...form.register("password")}
                   />
                   {form.formState.errors.password && (
-                    <p className="text-error text-sm mt-1">
+                    <p id="register-password-error" className="text-error text-sm mt-1">
                       {form.formState.errors.password.message}
                     </p>
                   )}
@@ -219,10 +240,12 @@ export default function RegisterPage() {
                     autoComplete="new-password"
                     className="input input-bordered w-full"
                     disabled={form.formState.isSubmitting}
+                    aria-invalid={Boolean(form.formState.errors.confirmPassword)}
+                    aria-describedby={form.formState.errors.confirmPassword ? "confirmPassword-error" : undefined}
                     {...form.register("confirmPassword")}
                   />
                   {form.formState.errors.confirmPassword && (
-                    <p className="text-error text-sm mt-1">
+                    <p id="confirmPassword-error" className="text-error text-sm mt-1">
                       {form.formState.errors.confirmPassword.message}
                     </p>
                   )}
@@ -230,7 +253,7 @@ export default function RegisterPage() {
 
                 {/* Serverfel */}
                 {serverError && (
-                  <p className="text-error text-sm text-center">{serverError}</p>
+                  <p role="alert" className="text-error text-sm text-center">{serverError}</p>
                 )}
 
                 <button
@@ -240,7 +263,7 @@ export default function RegisterPage() {
                 >
                   {form.formState.isSubmitting ? (
                     <>
-                      <span className="loading loading-spinner loading-sm" />
+                      <span className="loading loading-spinner loading-sm" aria-hidden="true" />
                       Skapar konto...
                     </>
                   ) : (
