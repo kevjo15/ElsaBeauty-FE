@@ -361,7 +361,7 @@ test("today's visits move through the workday without claiming payment", async (
   const selectedDate = await bookingDialog.getByLabel("Datum").inputValue();
   await bookingDialog.getByRole("button", { name: "Lägg till drop-in" }).click();
 
-  expect(receptionBookingBody).toEqual({
+  await expect.poll(() => receptionBookingBody).toEqual({
     customerRecordId: "customer-2",
     serviceId: "service-1",
     employeeId: "employee-1",
