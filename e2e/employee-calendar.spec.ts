@@ -5,15 +5,10 @@ import { expectNoSeriousAccessibilityViolations } from "./accessibility";
 
 const employeeId = "employee-calendar-1";
 const serviceId = "service-calendar-1";
-// Läses en gång när modulen laddas, och både rubrikförväntningarna och
-// fixturernas bokningsdatum byggs ur den. Appen i webbläsaren läser sin egen
-// klocka när sidan renderas, så utan att den pinnas glider de två ifrån
-// varandra så snart körningen passerar midnatt: modulen laddad den 17:e,
-// assertionen utförd den 18:e, och rubriken heter då en annan dag.
-// installEmployeeApiFixtures pinnar därför webbläsarens klocka till exakt
-// den här tidpunkten.
-const today = new Date();
-const secondaryDate = addDays(today, today.getDay() === 0 ? -1 : 1);
+// En onsdag före dagens första besök kl. 10. Båda besöken ligger då
+// framför oss i samma kalendervecka och månad oavsett när testet körs.
+const today = new Date(2026, 11, 9, 9);
+const secondaryDate = addDays(today, 1);
 const dateKey = (date: Date) => format(date, "yyyy-MM-dd");
 const todayHeading = format(today, "EEEE d MMMM", { locale: sv });
 const secondaryShort = format(secondaryDate, "EEE d", { locale: sv });
