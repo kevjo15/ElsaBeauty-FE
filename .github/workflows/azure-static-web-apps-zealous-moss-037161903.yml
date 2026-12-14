@@ -19,19 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     name: Build and Deploy Job
 
-    env:
-      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
-      VITE_SIGNALR_BASE_URL: ${{ vars.VITE_SIGNALR_BASE_URL }}
-      VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
-      VITE_STRIPE_PUBLISHABLE_KEY: ${{ vars.VITE_STRIPE_PUBLISHABLE_KEY }}
-      # Måste vara samma värden som backendens Deployment:TenantSlug och
-      # Deployment:OrganizationSlug. Den publika klinikprofilen slås upp med
-      # dem, så avviker de får sajten en tom profil — ingen logotyp, inga
-      # färger, ingen salongslista — utan något felmeddelande som säger varför.
-      # Sätts uttryckligen här så att nästa klinik ser att de hör ihop.
-      VITE_TENANT_SLUG: ${{ vars.VITE_TENANT_SLUG }}
-      VITE_ORGANIZATION_SLUG: ${{ vars.VITE_ORGANIZATION_SLUG }}
-
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,6 +47,18 @@ jobs:
         run: npm run test:e2e
 
       - name: Build (includes type-check)
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_SIGNALR_BASE_URL: ${{ vars.VITE_SIGNALR_BASE_URL }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          VITE_STRIPE_PUBLISHABLE_KEY: ${{ vars.VITE_STRIPE_PUBLISHABLE_KEY }}
+          # Måste vara samma värden som backendens Deployment:TenantSlug och
+          # Deployment:OrganizationSlug. Den publika klinikprofilen slås upp med
+          # dem, så avviker de får sajten en tom profil — ingen logotyp, inga
+          # färger, ingen salongslista — utan något felmeddelande som säger varför.
+          # Sätts uttryckligen här så att nästa klinik ser att de hör ihop.
+          VITE_TENANT_SLUG: ${{ vars.VITE_TENANT_SLUG }}
+          VITE_ORGANIZATION_SLUG: ${{ vars.VITE_ORGANIZATION_SLUG }}
         run: npm run build
 
       - name: Build And Deploy
