@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { AxiosError } from "axios";
 import { useNavigate } from "react-router-dom";
 import MainLayout from "@/components/layout/main-layout";
+import ModalDialog from "@/components/ModalDialog";
 import { useAuth } from "@/services/api/authContext";
 import {
   updateMyProfile,
@@ -220,13 +221,13 @@ const ProfilePage = () => {
                   className="btn btn-primary btn-circle btn-xs absolute -bottom-1 -right-1"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={avatarBusy}
-                  aria-label="Byt profilbild"
+                  aria-label={avatarBusy ? "Laddar upp profilbild" : "Byt profilbild"}
                   title="Byt profilbild"
                 >
                   {avatarBusy ? (
-                    <span className="loading loading-spinner loading-xs" />
+                    <span aria-hidden="true" className="loading loading-spinner loading-xs" />
                   ) : (
-                    <Camera className="h-3.5 w-3.5" />
+                    <Camera aria-hidden="true" className="h-3.5 w-3.5" />
                   )}
                 </button>
                 <input
@@ -346,9 +347,9 @@ const ProfilePage = () => {
                   disabled={savingProfile}
                 >
                   {savingProfile ? (
-                    <span className="loading loading-spinner loading-sm" />
+                    <span aria-hidden="true" className="loading loading-spinner loading-sm" />
                   ) : (
-                    <Save className="h-4 w-4" />
+                    <Save aria-hidden="true" className="h-4 w-4" />
                   )}
                   Spara ändringar
                 </button>
@@ -430,9 +431,9 @@ const ProfilePage = () => {
                   disabled={savingPassword}
                 >
                   {savingPassword ? (
-                    <span className="loading loading-spinner loading-sm" />
+                    <span aria-hidden="true" className="loading loading-spinner loading-sm" />
                   ) : (
-                    <KeyRound className="h-4 w-4" />
+                    <KeyRound aria-hidden="true" className="h-4 w-4" />
                   )}
                   Byt lösenord
                 </button>
@@ -470,54 +471,57 @@ const ProfilePage = () => {
         </div>
       </div>
 
-      {deleteOpen && (
-        <dialog className="modal modal-open">
-          <div className="modal-box">
-            <h3 className="font-bold text-lg text-error">
-              <AlertTriangle className="inline h-5 w-5 mr-1" />
-              Radera konto permanent
-            </h3>
-            <p className="py-3 text-sm">
-              Detta går inte att ångra. Skriv din e-postadress
-              (<strong>{user?.email}</strong>) för att bekräfta.
-            </p>
-            <input
-              type="email"
-              autoComplete="off"
-              className="input input-bordered w-full"
-              placeholder="Din e-postadress"
-              value={deleteConfirm}
-              onChange={(e) => setDeleteConfirm(e.target.value)}
-              disabled={deletingAccount}
-            />
-            <div className="modal-action">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setDeleteOpen(false)}
-                disabled={deletingAccount}
-              >
-                Avbryt
-              </button>
-              <button
-                type="button"
-                className="btn btn-error"
-                onClick={onDeleteAccount}
-                disabled={!canDelete || deletingAccount}
-              >
-                {deletingAccount && (
-                  <span className="loading loading-spinner loading-xs" />
-                )}
-                Radera permanent
-              </button>
-            </div>
-          </div>
-          <div
-            className="modal-backdrop bg-black/30"
-            onClick={() => !deletingAccount && setDeleteOpen(false)}
-          />
-        </dialog>
-      )}
+      <ModalDialog
+        open={deleteOpen}
+        title={
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+            Radera konto permanent
+          </span>
+        }
+        titleClassName="text-error"
+        busy={deletingAccount}
+        onClose={() => setDeleteOpen(false)}
+      >
+        <p className="py-3 text-sm">
+          Detta går inte att ångra. Skriv din e-postadress
+          (<strong>{user?.email}</strong>) för att bekräfta.
+        </p>
+        <label className="label" htmlFor="delete-account-email">
+          E-postadress
+        </label>
+        <input
+          id="delete-account-email"
+          data-modal-initial-focus
+          type="email"
+          autoComplete="off"
+          className="input input-bordered w-full"
+          value={deleteConfirm}
+          onChange={(e) => setDeleteConfirm(e.target.value)}
+          disabled={deletingAccount}
+        />
+        <div className="modal-action flex-col items-stretch sm:flex-row sm:items-center">
+          <button
+            type="button"
+            className="btn btn-ghost w-full sm:w-auto"
+            onClick={() => setDeleteOpen(false)}
+            disabled={deletingAccount}
+          >
+            Avbryt
+          </button>
+          <button
+            type="button"
+            className="btn btn-error w-full sm:w-auto"
+            onClick={onDeleteAccount}
+            disabled={!canDelete || deletingAccount}
+          >
+            {deletingAccount && (
+              <span className="loading loading-spinner loading-xs" aria-hidden="true" />
+            )}
+            Radera permanent
+          </button>
+        </div>
+      </ModalDialog>
     </MainLayout>
   );
 };

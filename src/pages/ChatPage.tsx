@@ -76,17 +76,20 @@ const ChatPage: React.FC = () => {
       <MainLayout>
         <div className="max-w-3xl mx-auto px-4 py-12 space-y-4">
           <h1 className="text-2xl font-bold">Chatt</h1>
-          <p className="text-base-content/70">
+          <p
+            className="text-base-content/70"
+            {...(loading ? { role: "status", "aria-live": "polite" as const } : {})}
+          >
             {loading
               ? "Laddar bokning..."
               : "Ingen chat-data hittades. Öppna chatten via din bokningslista."}
           </p>
-          {loadError && <p className="text-error text-sm">{loadError}</p>}
+          {loadError && <p role="alert" className="text-error text-sm">{loadError}</p>}
           <button className="btn btn-primary" onClick={() => navigate(-1)} disabled={loading}>
             Tillbaka
           </button>
           {bookingId && (
-            <p className="text-xs text-base-content/50">BookingId: {bookingId}</p>
+            <p className="text-xs text-base-content/50">Bokningsreferens: {bookingId}</p>
           )}
         </div>
       </MainLayout>

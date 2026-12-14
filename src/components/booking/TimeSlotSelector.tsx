@@ -30,8 +30,9 @@ const TimeSlotSelector: React.FC<TimeSlotSelectorProps> = ({
         <h2 className="card-title text-center text-2xl font-bold">{title}</h2>
         <p className="text-sm text-gray-500 text-center mb-6">{subtitle}</p>
         {loading ? (
-          <div className="flex justify-center py-8">
-            <span className="loading loading-spinner loading-lg text-primary"></span>
+          <div className="flex flex-col items-center justify-center gap-3 py-8" role="status" aria-live="polite">
+            <span aria-hidden="true" className="loading loading-spinner loading-lg text-primary"></span>
+            <span className="text-sm text-base-content/70">Laddar lediga tider.</span>
           </div>
         ) : selectedService && selectedDate ? (
           availableSlots.length > 0 ? (

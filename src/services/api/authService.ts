@@ -1,3 +1,4 @@
+import { primaryRole } from "@/services/roleHome";
 import axios from "axios";
 import { jwtDecode } from "jwt-decode";
 import {
@@ -9,6 +10,7 @@ import {
   RESET_PASSWORD_URL,
   CONFIRM_EMAIL_URL,
   RESEND_CONFIRMATION_URL,
+  ACCEPT_STAFF_INVITATION_URL,
 } from "./apiUrl";
 import { api, refreshAccessToken } from "./apiService";
 import { setAccessToken, clearAccessToken, getAccessToken } from "./tokenStore";
@@ -62,10 +64,10 @@ export async function registerUser(data: RegisterData): Promise<void> {
       throw new Error(
         typeof responseData === "string"
           ? responseData
-          : "Registration failed. Please try again."
+          : "Registreringen misslyckades. Försök igen."
       );
     }
-    throw new Error("An unexpected error occurred");
+    throw new Error("Ett oväntat fel inträffade. Försök igen.");
   }
 }
 
@@ -104,6 +106,34 @@ export async function resetPassword(data: ResetPasswordData): Promise<void> {
   }
 }
 
+export interface AcceptStaffInvitationData {
+  userId: string;
+  token: string;
+  password: string;
+  confirmPassword: string;
+}
+
+export async function acceptStaffInvitation(
+  data: AcceptStaffInvitationData
+): Promise<void> {
+  try {
+    await axios.post(ACCEPT_STAFF_INVITATION_URL, data);
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      const responseData = error.response?.data;
+      if (typeof responseData === "string" && responseData) {
+        throw new Error(responseData);
+      }
+      if (responseData?.title) {
+        throw new Error(responseData.title);
+      }
+    }
+    throw new Error(
+      "Inbjudningslänken är ogiltig, har gått ut eller har redan använts. Kontakta salongens administratör."
+    );
+  }
+}
+
 /**
  * Bekräftar e-postadressen med token från bekräftelsemejlet.
  */
@@ -137,7 +167,15 @@ export async function resendConfirmation(email: string): Promise<void> {
  * Backend returns accessToken in response body and sets refreshToken in HttpOnly cookie.
  * We store the accessToken in memory (not localStorage or cookies).
  */
-export async function loginUser(email: string, password: string): Promise<void> {
+/**
+ * Loggar in och svarar med rollen ur tokenet, så att anroparen kan skicka
+ * personen till rätt startsida. Tidigare returnerades ingenting och alla
+ * hamnade i kundöversikten.
+ */
+export async function loginUser(
+  email: string,
+  password: string
+): Promise<{ role?: string }> {
   try {
     const response = await axios.post(
       LOGIN_URL,
@@ -152,13 +190,26 @@ export async function loginUser(email: string, password: string): Promise<void> 
 
     // Store access token in memory
     setAccessToken(token);
+    return { role: roleFromToken(token) };
   } catch (error) {
     if (axios.isAxiosError(error)) {
-      const errorMessage = error.response?.data || error.message;
-      throw new Error(typeof errorMessage === 'string' ? errorMessage : "Failed to log in. Please try again.");
+      const responseData = error.response?.data;
+      if (typeof responseData === "string" && responseData) {
+        throw new Error(responseData);
+      }
+      throw new Error("Inloggningen misslyckades. Försök igen.");
     }
-    throw new Error("An unexpected error occurred");
+    throw new Error("Ett oväntat fel inträffade. Försök igen.");
   }
+}
+
+/** Rollen ligger antingen som "role" eller som Microsofts längre claim. */
+function roleFromToken(token: string): string | undefined {
+  const decoded = decodeAccessToken(token) as Record<string, unknown>;
+  const value =
+    decoded?.role ??
+    decoded?.["http://schemas.microsoft.com/ws/2008/06/identity/claims/role"];
+  return primaryRole(value);
 }
 
 /**
@@ -182,14 +233,13 @@ export async function loginWithGoogle(credential: string): Promise<void> {
     setAccessToken(token);
   } catch (error) {
     if (axios.isAxiosError(error)) {
-      const errorMessage = error.response?.data || error.message;
-      throw new Error(
-        typeof errorMessage === "string"
-          ? errorMessage
-          : "Google-inloggningen misslyckades. Försök igen."
-      );
+      const responseData = error.response?.data;
+      if (typeof responseData === "string" && responseData) {
+        throw new Error(responseData);
+      }
+      throw new Error("Google-inloggningen misslyckades. Försök igen.");
     }
-    throw new Error("An unexpected error occurred");
+    throw new Error("Ett oväntat fel inträffade. Försök igen.");
   }
 }
 

@@ -1,25 +1,31 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import MainLayout from "@/components/layout/main-layout";
-import BookingChat from "@/components/BookingChat";
 import { useAuth } from "@/services/api/authContext";
+import TodayVisits from "@/components/employee/TodayVisits";
 import {
   assignEmployee,
   getAllBookings,
-  getMyAssignedBookings,
 } from "@/services/api/bookingAPI";
 import { getEmployees } from "@/services/api/userAPI";
 import { getAllServices } from "@/services/api/serviceAPI";
 import type { BookingResponse, Employee, Service } from "@/services/api/types";
 import { addDays, format, startOfDay } from "date-fns";
 import { sv } from "date-fns/locale";
-import { MessageCircle, User, UserX } from "lucide-react";
+import { Building2, Eye, MapPin, User, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { AxiosError } from "axios";
 import { markBookingNoShow } from "@/services/api/paymentAPI";
-import { useUnreadCount } from "@/hooks/useUnreadCount";
 import ScheduleSection from "@/components/schedule/ScheduleSection";
 import BookingsReport from "@/components/admin/BookingsReport";
+import PaymentsManager from "@/components/admin/PaymentsManager";
 import ServicesManager from "@/components/admin/ServicesManager";
+import OrganizationLocationsManager from "@/components/admin/OrganizationLocationsManager";
+import AuditLogViewer from "@/components/admin/AuditLogViewer";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import ModalDialog from "@/components/ModalDialog";
+import { getNoShowConfirmationDescription } from "./adminConfirmationText";
+import { useBusinessContext } from "@/contexts/BusinessContextContext";
+import { getEmployeeEligibility } from "@/services/api/eligibilityAPI";
 
 // Helper to get customer display name
 const customerName = (b: BookingResponse): string => {
@@ -47,31 +53,6 @@ const getStatusBadge = (b: BookingResponse): { text: string; className: string }
   return { text: "Bokad", className: "badge-info" };
 };
 
-// Chat button with unread badge
-const ChatButtonWithBadge: React.FC<{
-  booking: BookingResponse;
-  userId: string;
-  onClick: (e: React.MouseEvent) => void;
-  size?: "xs" | "sm";
-}> = ({ booking, userId, onClick, size = "xs" }) => {
-  const unread = useUnreadCount(booking.conversationId, userId);
-
-  return (
-    <button
-      className={`btn btn-primary btn-${size} gap-1 relative`}
-      onClick={onClick}
-    >
-      <MessageCircle className="h-4 w-4" />
-      Chat
-      {unread > 0 && (
-        <span className="badge badge-error badge-xs absolute -top-1 -right-1 text-[10px] min-w-[18px] h-[18px]">
-          {unread > 9 ? "9+" : unread}
-        </span>
-      )}
-    </button>
-  );
-};
-
 // Confirmation dialog state type
 type AssignConfirmState = {
   bookingId: string;
@@ -80,30 +61,76 @@ type AssignConfirmState = {
   serviceName: string;
 } | null;
 
-const AdminDashboard: React.FC = () => {
+export type AdminSection =
+  | "overview"
+  | "bookings"
+  | "staff"
+  | "locations"
+  | "services"
+  | "reports"
+  | "payments"
+  | "audit";
+
+const sectionCopy: Record<AdminSection, { title: string; description: string }> = {
+  overview: {
+    title: "Administrativ översikt",
+    description: "Följ verksamhetens bokningsläge och kommande belastning.",
+  },
+  bookings: {
+    title: "Bokningar",
+    description: "Hantera alla bokningar, status och behörig personal.",
+  },
+  staff: {
+    title: "Personal",
+    description: "Hantera arbetstider, raster, behandlingar och frånvaro.",
+  },
+  locations: {
+    title: "Platser",
+    description: "Skapa filialer och placera befintliga medarbetare på rätt salong.",
+  },
+  services: {
+    title: "Tjänster",
+    description: "Hantera behandlingar, kategorier, priser och innehåll.",
+  },
+  reports: {
+    title: "Rapporter",
+    description: "Följ bokningsutfall och exportera verksamhetsdata.",
+  },
+  audit: {
+    title: "Händelselogg",
+    description: "Se vad som har gjorts i verksamheten och när.",
+  },
+  payments: {
+    title: "Betalningar",
+    description: "Koppla ert Stripe-konto för att ta emot betalningar online.",
+  },
+};
+
+const AdminDashboard: React.FC<{ section?: AdminSection }> = ({ section = "overview" }) => {
   const { user } = useAuth();
+  const { businessContext, reload: reloadBusinessContext } = useBusinessContext();
   const role = user?.role?.toLowerCase() ?? "";
   const isAdmin = role.includes("admin");
-  const isEmployee = role.includes("employee");
+  const copy = sectionCopy[section];
 
   const [bookings, setBookings] = useState<BookingResponse[]>([]);
-  const [assigned, setAssigned] = useState<BookingResponse[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [services, setServices] = useState<Service[]>([]);
-  const [selectedBooking, setSelectedBooking] = useState<BookingResponse | null>(null);
+  const [eligibleServiceIdsByEmployee, setEligibleServiceIdsByEmployee] = useState<
+    Record<string, string[]>
+  >({});
   const [detailBooking, setDetailBooking] = useState<BookingResponse | null>(null);
   const [assigning, setAssigning] = useState<string | null>(null);
   const [noShowTarget, setNoShowTarget] = useState<BookingResponse | null>(null);
   const [noShowLoading, setNoShowLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "unassigned" | "chat">("all");
   const [sortSoonest, setSortSoonest] = useState<boolean>(false);
   const [assignConfirm, setAssignConfirm] = useState<AssignConfirmState>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
   const [selectedScheduleEmployee, setSelectedScheduleEmployee] = useState<Employee | null>(null);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setError(null);
       const [all, emps, srvs] = await Promise.all([
@@ -114,15 +141,17 @@ const AdminDashboard: React.FC = () => {
       setBookings(all || []);
       setEmployees(emps || []);
       setServices(srvs || []);
-
-      if (isEmployee) {
-        const mine = await getMyAssignedBookings();
-        setAssigned(mine || []);
-      }
+      const eligibilityPairs = await Promise.all(
+        (emps || []).map(async (employee) => [
+          employee.id,
+          await getEmployeeEligibility(employee.id),
+        ] as const)
+      );
+      setEligibleServiceIdsByEmployee(Object.fromEntries(eligibilityPairs));
     } catch {
       setError("Kunde inte hämta data. Kontrollera behörighet/inloggning.");
     }
-  };
+  }, []);
 
   // Utebliven kan bara markeras på en passerad, ej avslutad/avbokad bokning.
   const canMarkNoShow = (b: BookingResponse) => {
@@ -157,10 +186,16 @@ const AdminDashboard: React.FC = () => {
   };
 
   useEffect(() => {
-    if (isAdmin) {
+    if (
+      isAdmin &&
+      section !== "reports" &&
+      section !== "services" &&
+      section !== "locations" &&
+      section !== "audit"
+    ) {
       void loadData();
     }
-  }, [isAdmin]);
+  }, [isAdmin, loadData, section]);
 
   // Opens confirmation dialog before assigning
   const requestAssign = (bookingId: string, employeeId: string) => {
@@ -178,17 +213,14 @@ const AdminDashboard: React.FC = () => {
     const { bookingId, employeeId } = assignConfirm;
     setAssignConfirm(null);
     setAssigning(bookingId);
-    const res = await assignEmployee(bookingId, employeeId);
-    setAssigning(null);
-    if (res) {
+    setError(null);
+    try {
+      const res = await assignEmployee(bookingId, employeeId);
       setBookings((prev) => prev.map((b) => (b.id === bookingId ? res : b)));
-      if (isEmployee) {
-        setAssigned((prev) => {
-          const exists = prev.find((b) => b.id === bookingId);
-          if (exists) return prev.map((b) => (b.id === bookingId ? res : b));
-          return [...prev, res];
-        });
-      }
+    } catch {
+      setError("Kunde inte tilldela medarbetaren. Försök igen.");
+    } finally {
+      setAssigning(null);
     }
   };
 
@@ -198,22 +230,49 @@ const AdminDashboard: React.FC = () => {
   const serviceName = (id: string) =>
     services.find((s) => s.id === id)?.name || "Okänd tjänst";
 
-  const filteredBookings = useMemo(() => {
-    return bookings.filter((b) => {
-      if (filter === "unassigned") return !b.employeeId;
-      if (filter === "chat") return Boolean(b.conversationId);
-      return true;
-    });
-  }, [bookings, filter]);
+  const renderEmployeeOptions = (booking: BookingResponse) => {
+    const eligibleEmployees = employees.filter((employee) =>
+      eligibleServiceIdsByEmployee[employee.id]?.includes(booking.serviceId)
+    );
+    const currentEmployee = employees.find((employee) => employee.id === booking.employeeId);
+    const currentIsEligible = eligibleEmployees.some(
+      (employee) => employee.id === booking.employeeId
+    );
+
+    return (
+      <>
+        {!booking.employeeId && (
+          <option value="" disabled>
+            Saknar medarbetare – välj för att korrigera
+          </option>
+        )}
+        {booking.employeeId && !currentEmployee && (
+          <option value={booking.employeeId} disabled>
+            Tidigare medarbetare – välj en aktiv behörig medarbetare
+          </option>
+        )}
+        {currentEmployee && !currentIsEligible && (
+          <option value={currentEmployee.id} disabled>
+            {currentEmployee.firstName || ""} {currentEmployee.lastName || ""} – kan inte utföra behandlingen
+          </option>
+        )}
+        {eligibleEmployees.map((employee) => (
+          <option key={employee.id} value={employee.id}>
+            {employee.firstName || ""} {employee.lastName || ""} ({employee.email})
+          </option>
+        ))}
+      </>
+    );
+  };
 
   const sortedBookings = useMemo(() => {
-    const sorted = [...filteredBookings].sort((a, b) => {
+    const sorted = [...bookings].sort((a, b) => {
       const diff =
         new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
       return sortSoonest ? diff : -diff;
     });
     return sorted;
-  }, [filteredBookings, sortSoonest]);
+  }, [bookings, sortSoonest]);
 
   // Pagination
   const totalPages = Math.ceil(sortedBookings.length / pageSize);
@@ -221,27 +280,6 @@ const AdminDashboard: React.FC = () => {
     const start = (currentPage - 1) * pageSize;
     return sortedBookings.slice(start, start + pageSize);
   }, [sortedBookings, currentPage, pageSize]);
-
-  // Reset to page 1 when filter changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [filter]);
-
-  const sortedAssigned = useMemo(
-    () =>
-      [...assigned].sort(
-        (a, b) =>
-          new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
-      ),
-    [assigned]
-  );
-
-  const stats = useMemo(() => {
-    const total = bookings.length;
-    const assignedCount = bookings.filter((b) => b.employeeId).length;
-    const unassigned = total - assignedCount;
-    return { total, assignedCount, unassigned };
-  }, [bookings]);
 
   const miniChart = useMemo(() => {
     const today = startOfDay(new Date());
@@ -283,52 +321,66 @@ const AdminDashboard: React.FC = () => {
     <MainLayout>
       <div className="max-w-7xl xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-12 space-y-10">
         <header className="space-y-2">
-          <h1 className="text-3xl font-bold">Adminpanel</h1>
+          <h1 className="text-3xl font-bold">{copy.title}</h1>
           <p className="text-base-content/70 text-sm md:text-base">
-            Tilldela medarbetare, följ status och öppna chattar.
+            {copy.description}
           </p>
-          <div className="flex gap-2">
-            <button className="btn btn-ghost btn-sm" onClick={loadData}>
-              Uppdatera
-            </button>
-          </div>
+          {businessContext && (
+            <p
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
+              aria-label={`Administration för ${businessContext.organization.name}, plats ${businessContext.location.name}`}
+            >
+              <span className="inline-flex items-center gap-1 font-medium">
+                <Building2 className="h-4 w-4" aria-hidden="true" />
+                {businessContext.organization.name}
+              </span>
+              <span className="inline-flex items-center gap-1 text-base-content/70">
+                <MapPin className="h-4 w-4" aria-hidden="true" />
+                {businessContext.location.name}
+              </span>
+            </p>
+          )}
+          {section !== "reports" &&
+            section !== "services" &&
+            section !== "locations" &&
+            section !== "audit" && (
+            <div className="flex gap-2">
+              <button className="btn btn-ghost btn-sm" onClick={loadData}>
+                Uppdatera
+              </button>
+            </div>
+          )}
         </header>
 
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {section === "overview" && (
+          <>
+        {/* Incheckning och kundbokning bodde tidigare på en egen
+            receptionssida i administratörens meny. Sidan är borttagen —
+            samma dag visades på två ställen — så vyn bor nu i översikten,
+            precis som hos medarbetaren. */}
+        <TodayVisits currentUserId={user?.id} />
+
+        <section className="max-w-sm">
           <div className="card bg-base-100 border border-base-300 shadow-sm rounded-xl">
             <div className="card-body py-5">
               <p className="text-sm text-base-content/70">Alla bokningar</p>
-              <p className="text-2xl font-semibold leading-tight">{stats.total}</p>
-            </div>
-          </div>
-          <div className="card bg-base-100 border border-base-300 shadow-sm rounded-xl">
-            <div className="card-body py-5">
-              <p className="text-sm text-base-content/70">Tilldelade</p>
-              <p className="text-2xl font-semibold leading-tight">{stats.assignedCount}</p>
-            </div>
-          </div>
-          <div className="card bg-base-100 border border-base-300 shadow-sm rounded-xl">
-            <div className="card-body py-5">
-              <p className="text-sm text-base-content/70">Ej tilldelade</p>
-              <p className="text-2xl font-semibold leading-tight">{stats.unassigned}</p>
+              <p className="text-2xl font-semibold leading-tight">{bookings.length}</p>
             </div>
           </div>
         </section>
-
-        <BookingsReport />
 
         <section className="card bg-base-100 border border-base-300 shadow-sm rounded-xl">
           <div className="card-body">
             <div className="flex items-center justify-between">
               <h2 className="card-title">Bokningar (7 dagar bakåt & framåt)</h2>
-              <span className="text-xs text-base-content/60">Snabb överblick</span>
+              <span className="text-xs text-base-content/70">Snabb överblick</span>
             </div>
             <div className="grid md:grid-cols-2 gap-4 mt-2">
               <div>
                 <p className="text-sm text-base-content/70 mb-1">Senaste 7 dagar</p>
-                <div className="flex items-end gap-3">
+                <div className="flex items-end gap-1 sm:gap-3">
                   {miniChart.days.map((d) => (
-                    <div key={d.label} className="flex flex-col items-center gap-1 flex-1 min-w-[28px]">
+                    <div key={d.label} className="flex min-w-[20px] flex-1 flex-col items-center gap-1 sm:min-w-[28px]">
                       <div
                         className="w-full rounded bg-primary/30"
                         style={{
@@ -347,9 +399,9 @@ const AdminDashboard: React.FC = () => {
               </div>
               <div>
                 <p className="text-sm text-base-content/70 mb-1">Kommande 7 dagar</p>
-                <div className="flex items-end gap-3">
+                <div className="flex items-end gap-1 sm:gap-3">
                   {upcomingChart.days.map((d) => (
-                    <div key={d.label} className="flex flex-col items-center gap-1 flex-1 min-w-[28px]">
+                    <div key={d.label} className="flex min-w-[20px] flex-1 flex-col items-center gap-1 sm:min-w-[28px]">
                       <div
                         className="w-full rounded bg-primary/30"
                         style={{
@@ -369,38 +421,31 @@ const AdminDashboard: React.FC = () => {
             </div>
           </div>
         </section>
+          </>
+        )}
+
+        {section === "reports" && <BookingsReport />}
+
+        {section === "payments" && <PaymentsManager />}
+
+        {section === "audit" && <AuditLogViewer />}
+
+        {section === "locations" && (
+          <OrganizationLocationsManager onLocationsChanged={reloadBusinessContext} />
+        )}
 
         {error && (
-          <div className="alert alert-error">
+          <div role="alert" className="alert alert-error">
             <span>{error}</span>
           </div>
         )}
 
+        {section === "bookings" && (
         <section className="space-y-4">
-          <div className="flex flex-wrap gap-3 items-center justify-between">
-            <div className="join">
-              <button
-                className={`btn btn-sm join-item ${filter === "all" ? "btn-primary" : ""}`}
-                onClick={() => setFilter("all")}
-              >
-                Alla
-              </button>
-              <button
-                className={`btn btn-sm join-item ${filter === "unassigned" ? "btn-primary" : ""}`}
-                onClick={() => setFilter("unassigned")}
-              >
-                Ej tilldelade
-              </button>
-              <button
-                className={`btn btn-sm join-item ${filter === "chat" ? "btn-primary" : ""}`}
-                onClick={() => setFilter("chat")}
-              >
-                Med chat
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
               <button
                 className="btn btn-ghost btn-sm"
+                aria-pressed={sortSoonest}
                 onClick={() => setSortSoonest((v) => !v)}
               >
                 Sortera: {sortSoonest ? "Snart start" : "Senaste först"}
@@ -408,14 +453,13 @@ const AdminDashboard: React.FC = () => {
               <button className="btn btn-outline btn-sm" onClick={loadData}>
                 Uppdatera
               </button>
-            </div>
           </div>
 
           <div className="card bg-base-100 shadow-sm border border-base-300 w-full rounded-xl">
             <div className="card-body">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="card-title">Alla bokningar</h2>
-                <span className="text-xs text-base-content/60">
+                <span className="text-xs text-base-content/70">
                   {sortedBookings.length} st
                 </span>
               </div>
@@ -425,59 +469,69 @@ const AdminDashboard: React.FC = () => {
                 {paginatedBookings.map((b) => {
                   const status = getStatusBadge(b);
                   return (
-                    <div
+                    <article
                       key={b.id}
-                      className="card bg-base-200/50 border border-base-300 cursor-pointer hover:bg-base-200"
-                      onClick={() => setDetailBooking(b)}
+                      className="card bg-base-200/50 border border-base-300"
                     >
                       <div className="card-body p-4 gap-3">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex-1 min-w-0">
                             <p className="font-medium text-sm">{formatTime(b.startTime)}</p>
-                            <p className="text-xs text-base-content/60 truncate mt-0.5">
+                            <p className="text-xs text-base-content/70 break-words mt-0.5">
                               {serviceName(b.serviceId)}
                             </p>
                           </div>
-                          <span className={`badge badge-outline badge-sm ${status.className}`}>
+                          <span className={`badge badge-sm ${status.className}`}>
                             {status.text}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 text-sm">
-                          <User className="h-4 w-4 text-base-content/50 shrink-0" />
+                          <User className="h-4 w-4 text-base-content/70 shrink-0" />
                           <span className="truncate">{customerName(b)}</span>
                         </div>
+                        <label
+                          className="text-sm font-medium"
+                          htmlFor={`mobile-admin-assignment-${b.id}`}
+                        >
+                          Medarbetare
+                        </label>
                         <select
+                          id={`mobile-admin-assignment-${b.id}`}
                           className="select select-bordered select-sm w-full"
                           value={b.employeeId || ""}
-                          onClick={(e) => e.stopPropagation()}
                           onChange={(e) => requestAssign(b.id, e.target.value)}
                         >
-                          <option value="">Inte tilldelad</option>
-                          {employees.map((emp) => (
-                            <option key={emp.id} value={emp.id}>
-                              {emp.firstName || ""} {emp.lastName || ""} ({emp.email})
-                            </option>
-                          ))}
+                          {renderEmployeeOptions(b)}
                         </select>
-                        <div className="flex items-center gap-2">
-                          {isEmployee &&
-                            b.employeeId === user?.id &&
-                            b.conversationId && (
-                              <ChatButtonWithBadge
-                                booking={b}
-                                userId={user?.id || ""}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedBooking(b);
-                                }}
-                              />
-                            )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            aria-label={`Visa detaljer för ${customerName(b)}`}
+                            onClick={() => setDetailBooking(b)}
+                          >
+                            <Eye className="h-4 w-4" aria-hidden="true" />
+                            Detaljer
+                          </button>
+                          {canMarkNoShow(b) && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm text-error"
+                              onClick={() => setNoShowTarget(b)}
+                            >
+                              <UserX className="h-4 w-4" aria-hidden="true" />
+                              Markera utebliven
+                            </button>
+                          )}
                           {assigning === b.id && (
-                            <span className="loading loading-spinner loading-xs" />
+                            <span role="status" className="inline-flex items-center gap-2 text-xs">
+                              <span className="loading loading-spinner loading-xs" aria-hidden="true" />
+                              <span className="sr-only">Tilldelar medarbetare...</span>
+                            </span>
                           )}
                         </div>
                       </div>
-                    </div>
+                    </article>
                   );
                 })}
               </div>
@@ -489,7 +543,7 @@ const AdminDashboard: React.FC = () => {
                     <tr className="text-xs uppercase text-base-content/70">
                       <th className="w-44">Tid</th>
                       <th className="w-48">Kund</th>
-                      <th className="w-52">Service</th>
+                      <th className="w-52">Behandling</th>
                       <th className="w-56">Medarbetare</th>
                       <th className="w-24">Status</th>
                       <th className="text-right w-32">Åtgärder</th>
@@ -499,15 +553,11 @@ const AdminDashboard: React.FC = () => {
                     {paginatedBookings.map((b) => {
                       const status = getStatusBadge(b);
                       return (
-                        <tr
-                          key={b.id}
-                          className="cursor-pointer hover:bg-base-200/40"
-                          onClick={() => setDetailBooking(b)}
-                        >
+                        <tr key={b.id}>
                           <td className="whitespace-nowrap">{formatTime(b.startTime)}</td>
                           <td className="text-sm">
                             <div className="flex items-center gap-2">
-                              <User className="h-4 w-4 text-base-content/50" />
+                              <User className="h-4 w-4 text-base-content/70" />
                               <span className="truncate max-w-[140px]">{customerName(b)}</span>
                             </div>
                           </td>
@@ -515,54 +565,51 @@ const AdminDashboard: React.FC = () => {
                             {serviceName(b.serviceId)}
                           </td>
                           <td>
+                            <label
+                              className="sr-only"
+                              htmlFor={`desktop-admin-assignment-${b.id}`}
+                            >
+                              Medarbetare för {serviceName(b.serviceId)}
+                            </label>
                             <select
+                              id={`desktop-admin-assignment-${b.id}`}
                               className="select select-bordered select-sm w-full max-w-[200px]"
                               value={b.employeeId || ""}
-                              onClick={(e) => e.stopPropagation()}
                               onChange={(e) => requestAssign(b.id, e.target.value)}
                             >
-                              <option value="">Inte tilldelad</option>
-                              {employees.map((emp) => (
-                                <option key={emp.id} value={emp.id}>
-                                  {emp.firstName || ""} {emp.lastName || ""} ({emp.email})
-                                </option>
-                              ))}
+                              {renderEmployeeOptions(b)}
                             </select>
                           </td>
                           <td>
-                            <span className={`badge badge-outline whitespace-nowrap ${status.className}`}>
+                            <span className={`badge whitespace-nowrap ${status.className}`}>
                               {status.text}
                             </span>
                           </td>
                           <td className="text-right">
                             <div className="flex items-center gap-2 justify-end">
-                              {isEmployee &&
-                                b.employeeId === user?.id &&
-                                b.conversationId && (
-                                  <ChatButtonWithBadge
-                                    booking={b}
-                                    userId={user?.id || ""}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setSelectedBooking(b);
-                                    }}
-                                  />
-                                )}
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs"
+                                aria-label={`Visa detaljer för ${customerName(b)}`}
+                                onClick={() => setDetailBooking(b)}
+                              >
+                                <Eye className="h-4 w-4" aria-hidden="true" />
+                              </button>
                               {canMarkNoShow(b) && (
                                 <button
                                   className="btn btn-ghost btn-xs text-error"
                                   title="Markera som utebliven"
                                   aria-label="Markera som utebliven"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setNoShowTarget(b);
-                                  }}
+                                  onClick={() => setNoShowTarget(b)}
                                 >
                                   <UserX className="h-4 w-4" />
                                 </button>
                               )}
                               {assigning === b.id && (
-                                <span className="loading loading-spinner loading-xs" />
+                                <span role="status" className="inline-flex items-center">
+                                  <span className="loading loading-spinner loading-xs" aria-hidden="true" />
+                                  <span className="sr-only">Tilldelar medarbetare...</span>
+                                </span>
                               )}
                             </div>
                           </td>
@@ -576,12 +623,13 @@ const AdminDashboard: React.FC = () => {
               {/* Pagination controls */}
               {totalPages > 1 && (
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-4 pt-4 border-t border-base-300">
-                  <span className="text-sm text-base-content/60">
+                  <span className="text-sm text-base-content/70">
                     Visar {(currentPage - 1) * pageSize + 1}-{Math.min(currentPage * pageSize, sortedBookings.length)} av {sortedBookings.length}
                   </span>
                   <div className="join">
                     <button
                       className="join-item btn btn-sm"
+                      aria-label="Första sidan"
                       onClick={() => setCurrentPage(1)}
                       disabled={currentPage === 1}
                     >
@@ -589,16 +637,18 @@ const AdminDashboard: React.FC = () => {
                     </button>
                     <button
                       className="join-item btn btn-sm"
+                      aria-label="Föregående sida"
                       onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                       disabled={currentPage === 1}
                     >
                       ‹
                     </button>
-                    <span className="join-item btn btn-sm btn-disabled">
+                    <span className="join-item btn btn-sm btn-disabled" aria-current="page">
                       {currentPage} / {totalPages}
                     </span>
                     <button
                       className="join-item btn btn-sm"
+                      aria-label="Nästa sida"
                       onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                       disabled={currentPage === totalPages}
                     >
@@ -606,6 +656,7 @@ const AdminDashboard: React.FC = () => {
                     </button>
                     <button
                       className="join-item btn btn-sm"
+                      aria-label="Sista sidan"
                       onClick={() => setCurrentPage(totalPages)}
                       disabled={currentPage === totalPages}
                     >
@@ -617,14 +668,21 @@ const AdminDashboard: React.FC = () => {
             </div>
           </div>
         </section>
+        )}
 
+        {section === "staff" && (
         <section className="card bg-base-100 shadow-sm border border-base-300 rounded-xl">
           <div className="card-body">
-            <h2 className="card-title">Hantera schema</h2>
+            <h2 className="card-title">Hantera personal</h2>
             <p className="text-sm text-base-content/70 mb-4">
-              Välj en medarbetare för att visa och redigera hens arbetsschema.
+              Välj en medarbetare för att hantera arbetstider, raster, tjänster och
+              frånvaro.
             </p>
+            <label htmlFor="staff-management-employee" className="text-sm font-medium">
+              Medarbetare
+            </label>
             <select
+              id="staff-management-employee"
               className="select select-bordered w-full max-w-sm"
               value={selectedScheduleEmployee?.id || ""}
               onChange={(e) => {
@@ -641,187 +699,73 @@ const AdminDashboard: React.FC = () => {
             </select>
             {selectedScheduleEmployee && (
               <div className="mt-4">
-                <ScheduleSection employeeId={selectedScheduleEmployee.id} />
+                <ScheduleSection
+                  key={selectedScheduleEmployee.id}
+                  employeeId={selectedScheduleEmployee.id}
+                  services={services}
+                />
               </div>
             )}
           </div>
         </section>
-
-        <ServicesManager />
-
-        {isEmployee && (
-          <section className="card bg-base-100 shadow-sm border border-base-300 rounded-xl">
-            <div className="card-body">
-              <h2 className="card-title">Mina tilldelade bokningar</h2>
-              {sortedAssigned.length === 0 ? (
-                <p className="text-sm text-base-content/60">Inga tilldelade bokningar.</p>
-              ) : (
-                <ul className="divide-y divide-base-300">
-                  {sortedAssigned.map((b) => {
-                    const status = getStatusBadge(b);
-                    return (
-                      <li key={b.id} className="py-3 flex items-center justify-between">
-                        <div>
-                          <p className="font-medium">{formatTime(b.startTime)}</p>
-                          <p className="text-xs text-base-content/60">
-                            {serviceName(b.serviceId)}
-                          </p>
-                          <p className="text-xs text-base-content/50 flex items-center gap-1 mt-1">
-                            <User className="h-3 w-3" />
-                            {customerName(b)}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className={`badge badge-outline ${status.className}`}>
-                            {status.text}
-                          </span>
-                          {b.conversationId && (
-                            <ChatButtonWithBadge
-                              booking={b}
-                              userId={user?.id || ""}
-                              onClick={() => setSelectedBooking(b)}
-                              size="sm"
-                            />
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          </section>
         )}
 
-        {selectedBooking &&
-          selectedBooking.conversationId &&
-          selectedBooking.employeeId === user?.id && (
-            <section className="card bg-base-100 shadow-sm border border-base-300 rounded-xl">
-              <div className="card-body">
-                <div className="flex items-center justify-between mb-2">
-                  <h2 className="card-title">Chat</h2>
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setSelectedBooking(null)}
-                  >
-                    Stäng
-                  </button>
-                </div>
-                <BookingChat
-                  booking={selectedBooking as BookingResponse & { conversationId: string }}
-                />
-              </div>
-            </section>
-          )}
+        {section === "services" && <ServicesManager />}
 
-        {/* Confirmation dialog for employee assignment */}
-        {assignConfirm && (
-          <dialog className="modal modal-open">
-            <div className="modal-box">
-              <h3 className="font-bold text-lg">Bekräfta tilldelning</h3>
-              <p className="py-4">
-                Vill du tilldela <span className="font-semibold">{assignConfirm.employeeName}</span> till{" "}
-                <span className="font-semibold">{assignConfirm.serviceName}</span>?
-              </p>
-              <div className="modal-action">
-                <button
-                  className="btn btn-ghost"
-                  onClick={() => setAssignConfirm(null)}
-                >
-                  Avbryt
-                </button>
-                <button
-                  className="btn btn-primary"
-                  onClick={handleAssign}
-                >
-                  Bekräfta
-                </button>
-              </div>
-            </div>
-            <div className="modal-backdrop bg-black/30" onClick={() => setAssignConfirm(null)} />
-          </dialog>
-        )}
+        {section === "bookings" && (
+          <>
+        <ConfirmDialog
+          open={assignConfirm !== null}
+          title="Bekräfta tilldelning"
+          description={
+            assignConfirm
+              ? `Vill du tilldela ${assignConfirm.employeeName} till ${assignConfirm.serviceName}?`
+              : ""
+          }
+          confirmLabel="Bekräfta"
+          onCancel={() => setAssignConfirm(null)}
+          onConfirm={() => void handleAssign()}
+        />
 
         {/* Bekräfta no-show → drar avgift från sparat kort */}
-        {noShowTarget && (
-          <dialog className="modal modal-open">
-            <div className="modal-box">
-              <h3 className="font-bold text-lg text-error flex items-center gap-2">
-                <UserX className="h-5 w-5" />
-                Markera som utebliven
-              </h3>
-              <p className="py-4 text-sm">
-                Markera bokningen{" "}
-                <span className="font-semibold">
-                  {noShowTarget.serviceName || "behandlingen"}
-                </span>{" "}
-                {noShowTarget.customerName ? (
-                  <>
-                    för <span className="font-semibold">{noShowTarget.customerName}</span>{" "}
-                  </>
-                ) : null}
-                som utebliven?
-                {noShowTarget.hasSavedCard ? (
-                  <>
-                    {" "}No-show-avgiften dras då från kundens sparade kort
-                    {noShowTarget.cardLast4 ? ` (••${noShowTarget.cardLast4})` : ""}.
-                  </>
-                ) : (
-                  <> Bokningen saknar sparat kort — ingen avgift kan dras automatiskt.</>
-                )}
-              </p>
-              <div className="modal-action">
-                <button
-                  className="btn btn-ghost"
-                  onClick={() => setNoShowTarget(null)}
-                  disabled={noShowLoading}
-                >
-                  Avbryt
-                </button>
-                <button
-                  className="btn btn-error"
-                  onClick={handleMarkNoShow}
-                  disabled={noShowLoading}
-                >
-                  {noShowLoading && (
-                    <span className="loading loading-spinner loading-xs" />
-                  )}
-                  Markera utebliven
-                </button>
-              </div>
-            </div>
-            <div
-              className="modal-backdrop bg-black/30"
-              onClick={() => !noShowLoading && setNoShowTarget(null)}
-            />
-          </dialog>
-        )}
+        <ConfirmDialog
+          open={noShowTarget !== null}
+          title="Markera som utebliven"
+          description={
+            noShowTarget
+              ? getNoShowConfirmationDescription(noShowTarget)
+              : ""
+          }
+          confirmLabel="Markera utebliven"
+          busy={noShowLoading}
+          destructive
+          onCancel={() => setNoShowTarget(null)}
+          onConfirm={() => void handleMarkNoShow()}
+        />
 
-        {detailBooking && (
-          <section className="card bg-base-100 shadow-sm border border-base-300 rounded-xl">
-            <div className="card-body">
-              <div className="flex items-center justify-between mb-2">
-                <h2 className="card-title">Detaljer</h2>
-                <button className="btn btn-ghost btn-sm" onClick={() => setDetailBooking(null)}>
-                  Stäng
-                </button>
-              </div>
+        <ModalDialog
+          open={detailBooking !== null}
+          title="Bokningsdetaljer"
+          onClose={() => setDetailBooking(null)}
+        >
+          {detailBooking && (
+            <>
               <div className="space-y-2 text-sm">
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-1 sm:flex-row sm:gap-2">
                   <span className="font-medium">Kund:</span>
-                  <span className="flex items-center gap-1">
-                    <User className="h-4 w-4 text-base-content/50" />
+                  <span className="flex min-w-0 flex-wrap items-center gap-1 break-all">
+                    <User className="h-4 w-4 text-base-content/70" />
                     {customerName(detailBooking)}
                     {detailBooking.user?.email && (
-                      <span className="text-base-content/50">({detailBooking.user.email})</span>
+                      <span className="text-base-content/70">({detailBooking.user.email})</span>
                     )}
                   </span>
                 </div>
-                <div className="flex gap-2">
-                  <span className="font-medium">Service:</span>
+                <div className="flex flex-col gap-1 sm:flex-row sm:gap-2">
+                  <span className="font-medium">Behandling:</span>
                   <span>{serviceName(detailBooking.serviceId)}</span>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-1 sm:flex-row sm:gap-2">
                   <span className="font-medium">Tid:</span>
                   <span>{formatTime(detailBooking.startTime)}</span>
                 </div>
@@ -830,48 +774,40 @@ const AdminDashboard: React.FC = () => {
                   {(() => {
                     const status = getStatusBadge(detailBooking);
                     return (
-                      <span className={`badge badge-outline ${status.className}`}>
+                      <span className={`badge ${status.className}`}>
                         {status.text}
                       </span>
                     );
                   })()}
                 </div>
-                <div className="flex gap-2 items-center">
-                  <span className="font-medium">Chat:</span>
-                  <span className="badge badge-outline">
-                    {detailBooking.conversationId ? "Chat aktiv" : "Ingen chat"}
-                  </span>
-                </div>
-                <div className="flex gap-2">
-                  <span className="font-medium">Medarbetare:</span>
+                <div className="flex flex-col gap-1">
+                  <label className="font-medium" htmlFor="detail-booking-employee">
+                    Medarbetare
+                  </label>
                   <select
-                    className="select select-bordered select-sm"
+                    id="detail-booking-employee"
+                    className="select select-bordered select-sm w-full"
                     value={detailBooking.employeeId || ""}
                     onChange={(e) => requestAssign(detailBooking.id, e.target.value)}
                   >
-                    <option value="">Inte tilldelad</option>
-                    {employees.map((emp) => (
-                      <option key={emp.id} value={emp.id}>
-                        {emp.firstName || ""} {emp.lastName || ""} ({emp.email})
-                      </option>
-                    ))}
+                    {renderEmployeeOptions(detailBooking)}
                   </select>
                 </div>
               </div>
-              {isEmployee &&
-                detailBooking.employeeId === user?.id &&
-                detailBooking.conversationId && (
-                  <div className="mt-3">
-                    <ChatButtonWithBadge
-                      booking={detailBooking}
-                      userId={user?.id || ""}
-                      onClick={() => setSelectedBooking(detailBooking)}
-                      size="sm"
-                    />
-                  </div>
-                )}
-            </div>
-          </section>
+              <div className="modal-action">
+                <button
+                  data-modal-initial-focus
+                  type="button"
+                  className="btn btn-primary w-full sm:w-auto"
+                  onClick={() => setDetailBooking(null)}
+                >
+                  Stäng
+                </button>
+              </div>
+            </>
+          )}
+        </ModalDialog>
+          </>
         )}
       </div>
     </MainLayout>

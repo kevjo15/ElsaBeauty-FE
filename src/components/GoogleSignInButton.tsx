@@ -116,12 +116,13 @@ const GoogleSignInButton = () => {
 
   return (
     <>
-      <div className="divider text-xs text-base-content/50 my-1">eller</div>
+      <div className="divider my-1 text-xs text-base-content/70">eller</div>
       <div className="relative">
         <div ref={containerRef} className="flex justify-center [color-scheme:normal]" />
         {busy && (
-          <div className="absolute inset-0 flex items-center justify-center bg-base-100/60">
-            <span className="loading loading-spinner loading-sm" />
+          <div className="absolute inset-0 flex items-center justify-center bg-base-100/60" role="status" aria-live="polite">
+            <span aria-hidden="true" className="loading loading-spinner loading-sm" />
+            <span className="sr-only">Google-inloggning pågår.</span>
           </div>
         )}
       </div>

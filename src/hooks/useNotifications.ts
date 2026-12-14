@@ -19,6 +19,8 @@ export function notificationTypeLabel(type: NotificationType): string {
     case NotificationType.BookingCancellation: return "Avbokning";
     case NotificationType.BookingUpdated:      return "Bokning uppdaterad";
     case NotificationType.MessageReceived:     return "Nytt meddelande";
+    case NotificationType.NoShowFeeCharged:    return "Uteblivandeavgift debiterad";
+    case NotificationType.PaymentFailed:       return "Betalning misslyckades";
     default:                                   return "Notifikation";
   }
 }
@@ -50,14 +52,10 @@ function toAppNotification(raw: unknown): AppNotification | null {
 }
 
 async function fetchNotificationsFromApi(): Promise<AppNotification[]> {
-  try {
-    const res = await api.get<unknown[]>(NOTIFICATIONS_URL, {
-      params: { limit: MAX_STORED },
-    });
-    return (res.data ?? []).map(toAppNotification).filter(Boolean) as AppNotification[];
-  } catch {
-    return [];
-  }
+  const res = await api.get<unknown[]>(NOTIFICATIONS_URL, {
+    params: { limit: MAX_STORED },
+  });
+  return (res.data ?? []).map(toAppNotification).filter(Boolean) as AppNotification[];
 }
 
 async function markAsReadOnApi(id: string): Promise<void> {
@@ -72,7 +70,10 @@ interface UseNotificationsResult {
   notifications: AppNotification[];
   unreadCount: number;
   loading: boolean;
+  error?: string;
+  connectionStatus: ConnectionStatus;
   freshIds: Set<string>;
+  retry: () => void;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
   clearFreshId: (id: string) => void;
@@ -96,6 +97,7 @@ export function useNotifications(userId: string | undefined): UseNotificationsRe
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string>();
   const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
 
   const notificationsRef = useRef<AppNotification[]>([]);
@@ -149,50 +151,56 @@ export function useNotifications(userId: string | undefined): UseNotificationsRe
   // loadFromApi is created once and never triggers spurious re-renders.
   const loadFromApi = useCallback(async () => {
     setLoading(true);
-    const fetched = await fetchNotificationsFromApi();
+    setError(undefined);
+    try {
+      const fetched = await fetchNotificationsFromApi();
 
-    // Meddelande-notiser för chatten användaren just nu tittar på ska aldrig
-    // visas olästa. Live-flödet (handleNotification) har den kollen, men notiser
-    // som kommer in via denna refetch — t.ex. missade under ett anslutningsglapp
-    // — måste kvitteras här: lokalt, och mot API:t så de förblir lästa.
-    const activeConv = (getActiveConversationId() ?? "").toLowerCase();
-    const missedActiveIds = fetched
-      .filter(
-        (n) =>
-          !n.isRead &&
-          !localReadIds.current.has(n.id) &&
-          !!activeConv &&
-          Number(n.type) === NotificationType.MessageReceived &&
-          n.conversationId?.toLowerCase() === activeConv
-      )
-      .map((n) => n.id);
-    if (missedActiveIds.length > 0) {
-      missedActiveIds.forEach((id) => localReadIds.current.add(id));
-      persistNotificationReads(missedActiveIds);
+      // Meddelande-notiser för chatten användaren just nu tittar på ska aldrig
+      // visas olästa. Live-flödet (handleNotification) har den kollen, men notiser
+      // som kommer in via denna refetch — t.ex. missade under ett anslutningsglapp
+      // — måste kvitteras här: lokalt, och mot API:t så de förblir lästa.
+      const activeConv = (getActiveConversationId() ?? "").toLowerCase();
+      const missedActiveIds = fetched
+        .filter(
+          (n) =>
+            !n.isRead &&
+            !localReadIds.current.has(n.id) &&
+            !!activeConv &&
+            Number(n.type) === NotificationType.MessageReceived &&
+            n.conversationId?.toLowerCase() === activeConv
+        )
+        .map((n) => n.id);
+      if (missedActiveIds.length > 0) {
+        missedActiveIds.forEach((id) => localReadIds.current.add(id));
+        persistNotificationReads(missedActiveIds);
+      }
+
+      const normalized = fetched
+        .map((n) => (localReadIds.current.has(n.id) ? { ...n, isRead: true } : n))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, MAX_STORED);
+
+      setNotifications(normalized);
+
+      // Seed chat badge counts from unread MessageReceived notifications.
+      const unreadByConv = normalized
+        .filter(
+          (n) =>
+            !n.isRead &&
+            Number(n.type) === NotificationType.MessageReceived &&
+            n.conversationId
+        )
+        .reduce<Record<string, number>>((acc, n) => {
+          acc[n.conversationId!] = (acc[n.conversationId!] ?? 0) + 1;
+          return acc;
+        }, {});
+
+      setInitialUnreadCounts(unreadByConv);
+    } catch {
+      setError("Kunde inte hämta notifikationer.");
+    } finally {
+      setLoading(false);
     }
-
-    const normalized = fetched
-      .map((n) => (localReadIds.current.has(n.id) ? { ...n, isRead: true } : n))
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .slice(0, MAX_STORED);
-
-    setNotifications(normalized);
-
-    // Seed chat badge counts from unread MessageReceived notifications.
-    const unreadByConv = normalized
-      .filter(
-        (n) =>
-          !n.isRead &&
-          Number(n.type) === NotificationType.MessageReceived &&
-          n.conversationId
-      )
-      .reduce<Record<string, number>>((acc, n) => {
-        acc[n.conversationId!] = (acc[n.conversationId!] ?? 0) + 1;
-        return acc;
-      }, {});
-
-    setInitialUnreadCounts(unreadByConv);
-    setLoading(false);
   }, [setInitialUnreadCounts, getActiveConversationId, persistNotificationReads]);
 
   // ── Initial load ──────────────────────────────────────────────────────────────
@@ -339,7 +347,10 @@ export function useNotifications(userId: string | undefined): UseNotificationsRe
     notifications,
     unreadCount,
     loading,
+    error,
+    connectionStatus: notificationStatus,
     freshIds,
+    retry: loadFromApi,
     markAsRead,
     markAllAsRead,
     clearFreshId,

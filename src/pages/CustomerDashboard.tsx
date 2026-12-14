@@ -93,7 +93,7 @@ const CustomerDashboard: React.FC = () => {
           <h1 className="text-3xl font-semibold tracking-tight">
             Välkommen{user?.firstName ? `, ${user.firstName}` : ""}!
           </h1>
-          <p className="text-base-content/60 mt-1">
+          <p className="text-base-content/70 mt-1">
             Här kan du hantera dina bokningar och hitta nya behandlingar.
           </p>
         </div>
@@ -106,8 +106,13 @@ const CustomerDashboard: React.FC = () => {
           </h2>
 
           {loading ? (
-            <div className="card bg-base-100 ring-1 ring-base-300/60 shadow">
-              <div className="card-body">
+            <div
+              className="card bg-base-100 ring-1 ring-base-300/60 shadow"
+              role="status"
+              aria-live="polite"
+            >
+              <span className="sr-only">Laddar din nästa bokning.</span>
+              <div aria-hidden="true" className="card-body">
                 <div className="flex gap-4 animate-pulse">
                   <div className="w-16 h-16 bg-base-300 rounded-lg"></div>
                   <div className="flex-1 space-y-2">
@@ -118,7 +123,7 @@ const CustomerDashboard: React.FC = () => {
               </div>
             </div>
           ) : error ? (
-            <div className="alert alert-error">{error}</div>
+            <div role="alert" className="alert alert-error">{error}</div>
           ) : nextBooking ? (
             <div className="card bg-base-100 ring-1 ring-base-300/60 shadow hover:shadow-md transition-shadow">
               <div className="card-body">
@@ -159,7 +164,7 @@ const CustomerDashboard: React.FC = () => {
           ) : (
             <div className="card bg-base-100 shadow border-2 border-dashed border-base-300">
               <div className="card-body text-center py-8">
-                <p className="text-base-content/60 mb-4">
+                <p className="text-base-content/70 mb-4">
                   Du har inga kommande bokningar
                 </p>
                 <button
@@ -187,7 +192,7 @@ const CustomerDashboard: React.FC = () => {
                   <Plus className="h-6 w-6 text-primary" />
                 </div>
                 <h3 className="font-medium">Boka ny tid</h3>
-                <p className="text-sm text-base-content/60">
+                <p className="text-sm text-base-content/70">
                   Hitta en ledig tid
                 </p>
               </div>
@@ -202,7 +207,7 @@ const CustomerDashboard: React.FC = () => {
                   <History className="h-6 w-6 text-secondary" />
                 </div>
                 <h3 className="font-medium">Mina bokningar</h3>
-                <p className="text-sm text-base-content/60">
+                <p className="text-sm text-base-content/70">
                   Se alla bokningar
                 </p>
               </div>
@@ -217,7 +222,7 @@ const CustomerDashboard: React.FC = () => {
                   <Scissors className="h-6 w-6 text-accent" />
                 </div>
                 <h3 className="font-medium">Behandlingar</h3>
-                <p className="text-sm text-base-content/60">
+                <p className="text-sm text-base-content/70">
                   Utforska vårt utbud
                 </p>
               </div>
@@ -245,7 +250,7 @@ const CustomerDashboard: React.FC = () => {
                         <p className="font-medium">
                           {getServiceName(booking.serviceId)}
                         </p>
-                        <p className="text-sm text-base-content/60">
+                        <p className="text-sm text-base-content/70">
                           {formatDateTime(booking.startTime).date} kl{" "}
                           {formatDateTime(booking.startTime).time}
                         </p>

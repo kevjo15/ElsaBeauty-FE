@@ -23,9 +23,9 @@ const testimonials = [
 ];
 
 const Stars: React.FC = () => (
-  <div className="flex gap-0.5 text-warning" aria-label="5 av 5 stjärnor">
+  <div className="flex gap-0.5 text-warning" role="img" aria-label="5 av 5 stjärnor">
     {Array.from({ length: 5 }).map((_, i) => (
-      <Star key={i} className="h-4 w-4 fill-current" />
+      <Star key={i} className="h-4 w-4 fill-current" aria-hidden="true" />
     ))}
   </div>
 );
@@ -64,7 +64,7 @@ const Testimonials: React.FC = () => {
                   </div>
                   <div>
                     <p className="text-sm font-semibold">{t.name}</p>
-                    <p className="text-xs text-base-content/60">{t.treatment}</p>
+                    <p className="text-xs text-base-content/70">{t.treatment}</p>
                   </div>
                 </figcaption>
               </div>

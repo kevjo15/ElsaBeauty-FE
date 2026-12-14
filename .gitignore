@@ -10,6 +10,9 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+playwright-report
+test-results
+blob-report
 *.local
 
 # Editor directories and files
@@ -31,3 +34,16 @@ dist-ssr
 # Azurite
 __azurite_db_*
 AzuriteConfig
+
+# Interna arbetsdokument och AI-instruktioner. Hålls utanför historiken:
+# de är skrivna för mig och mina verktyg, inte för någon som läser repot.
+# README.md är undantaget och ska committas. e2e/ är riktig testkod och stannar.
+docs/
+AGENTS.md
+AI_GUIDE.md
+CLAUDE.md
+PLANS.md
+.ai-reviews/
+.claude/
+.agents/
+.codex/

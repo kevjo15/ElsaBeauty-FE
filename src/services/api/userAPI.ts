@@ -8,15 +8,12 @@ import {
 import { api } from "./apiService";
 import { Employee, UpdateProfileRequest, UpdatePasswordRequest } from "./types";
 
-export async function getEmployees(): Promise<Employee[]> {
-  try {
-    // api instance already has auth interceptor that adds Authorization header
-    const res = await api.get<Employee[]>(GET_EMPLOYEES_URL);
-    return res.data ?? [];
-  } catch (error) {
-    console.error("Failed to fetch employees:", error);
-    return [];
-  }
+export async function getEmployees(serviceId?: string): Promise<Employee[]> {
+  // api instance already has auth interceptor that adds Authorization header
+  const res = serviceId
+    ? await api.get<Employee[]>(GET_EMPLOYEES_URL, { params: { serviceId } })
+    : await api.get<Employee[]>(GET_EMPLOYEES_URL);
+  return res.data ?? [];
 }
 
 export async function updateMyProfile(

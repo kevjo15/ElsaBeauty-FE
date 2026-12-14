@@ -198,7 +198,22 @@ export const BookingChat: React.FC<BookingChatProps> = ({ booking }) => {
       "Du"
     );
 
-  const { messages, sendMessage, markConversationAsRead, startTyping, stopTyping, isOtherUserTyping, status, isChatOpen, isLoadingHistory, error } =
+  const {
+    messages,
+    sendMessage,
+    retryHistory,
+    markConversationAsRead,
+    startTyping,
+    stopTyping,
+    isOtherUserTyping,
+    status,
+    isChatOpen,
+    isLoadingHistory,
+    isSending,
+    historyError,
+    sendError,
+    connectionError,
+  } =
     useSignalRChat({
       conversationId: booking.conversationId,
       currentUserId,
@@ -255,6 +270,12 @@ export const BookingChat: React.FC<BookingChatProps> = ({ booking }) => {
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const lastTypingSentRef = useRef<number>(0);
 
+  useEffect(() => {
+    return () => {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    };
+  }, []);
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setDraft(e.target.value);
 
@@ -294,13 +315,13 @@ export const BookingChat: React.FC<BookingChatProps> = ({ booking }) => {
     stopTyping();
     lastTypingSentRef.current = 0;
 
-    await sendMessage(draft);
-    setDraft("");
+    const sent = await sendMessage(draft);
+    if (sent) setDraft("");
   };
 
   const closedReason =
     !isChatOpen || (booking.status ?? "").toLowerCase().includes("cancel")
-      ? "Chat for this booking is closed."
+      ? "Chatten för den här bokningen är stängd."
       : null;
 
   return (
@@ -340,6 +361,14 @@ export const BookingChat: React.FC<BookingChatProps> = ({ booking }) => {
         </div>
       </div>
 
+      {status !== "connected" && (
+        <div className="border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
+          {status === "connecting" || status === "reconnecting"
+            ? "Återansluter chatten. Vänta gärna tills anslutningen är tillbaka."
+            : "Realtidsanslutningen är offline. Meddelanden skickas via reservanslutning."}
+        </div>
+      )}
+
       {isCustomer && (
         <div className="bg-info/20 border-b border-info/30 px-4 py-2.5">
           <div className="flex items-center gap-2 text-sm">
@@ -351,15 +380,22 @@ export const BookingChat: React.FC<BookingChatProps> = ({ booking }) => {
         </div>
       )}
 
-      {error && (
-        <div className="alert alert-warning rounded-none">
+      {connectionError && (
+        <div role="alert" className="alert alert-warning rounded-none">
           <ShieldAlert className="h-4 w-4" />
-          <span>{error}</span>
+          <span>{connectionError}</span>
+        </div>
+      )}
+
+      {sendError && (
+        <div role="alert" className="alert alert-error rounded-none">
+          <ShieldAlert className="h-4 w-4" />
+          <span>{sendError}</span>
         </div>
       )}
 
       {closedReason && (
-        <div className="alert alert-info rounded-none">
+        <div role="status" className="alert alert-info rounded-none">
           <Clock className="h-4 w-4" />
           <span>{closedReason}</span>
         </div>
@@ -370,9 +406,17 @@ export const BookingChat: React.FC<BookingChatProps> = ({ booking }) => {
         className="flex-1 overflow-y-auto px-4 py-3 bg-base-200/40"
       >
         {isLoadingHistory && (
-          <div className="text-sm text-base-content/60">Laddar meddelanden...</div>
+          <div role="status" className="text-sm text-base-content/60">Laddar meddelanden...</div>
         )}
-        {!isLoadingHistory && sortedMessages.length === 0 && (
+        {!isLoadingHistory && historyError && (
+          <div role="alert" className="alert alert-warning flex-wrap">
+            <span>{historyError}</span>
+            <button type="button" className="btn btn-sm" onClick={retryHistory}>
+              Försök igen
+            </button>
+          </div>
+        )}
+        {!isLoadingHistory && !historyError && sortedMessages.length === 0 && (
           <div className="text-sm text-base-content/60">Inga meddelanden ännu.</div>
         )}
 
@@ -416,16 +460,21 @@ export const BookingChat: React.FC<BookingChatProps> = ({ booking }) => {
             value={draft}
             onChange={handleInputChange}
             placeholder={closedReason ? "Chatten är stängd" : "Skriv ett meddelande..."}
-            disabled={!isChatOpen || !currentUserId}
+            aria-label="Meddelande"
+            disabled={!isChatOpen || !currentUserId || isSending}
           />
           <button
             type="submit"
             className="btn btn-primary gap-2"
-            disabled={!draft.trim() || !isChatOpen || !currentUserId}
+            disabled={!draft.trim() || !isChatOpen || !currentUserId || isSending}
             title={!currentUserId ? "Du måste vara inloggad" : undefined}
           >
-            <Send className="h-4 w-4" />
-            <span className="hidden sm:inline">Skicka</span>
+            {isSending ? (
+              <span className="loading loading-spinner loading-sm" aria-hidden="true" />
+            ) : (
+              <Send className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">{isSending ? "Skickar..." : "Skicka"}</span>
           </button>
         </div>
       </form>
@@ -436,19 +485,24 @@ export const BookingChat: React.FC<BookingChatProps> = ({ booking }) => {
 const StatusBadge = ({ status }: { status: string }) => {
   switch (status) {
     case "connected":
-      return <span className="badge badge-success gap-1">Online</span>;
+      return <span role="status" aria-live="polite" className="badge badge-success gap-1">Online</span>;
     case "reconnecting":
     case "connecting":
       return (
-        <span className="badge badge-warning gap-1">
-          <WifiOff className="h-3 w-3" />
+        <span role="status" aria-live="polite" className="badge badge-warning gap-1">
+          <WifiOff className="h-3 w-3" aria-hidden="true" />
           Återansluter
         </span>
       );
     default:
       return (
-        <span className="badge badge-outline gap-1">
-          <WifiOff className="h-3 w-3" />
+        <span
+          role="status"
+          aria-live="polite"
+          aria-label="Offline. Meddelanden skickas via reservanslutning."
+          className="badge badge-outline gap-1"
+        >
+          <WifiOff className="h-3 w-3" aria-hidden="true" />
           Offline
         </span>
       );

@@ -4,6 +4,8 @@ import { useAuth } from "@/services/api/authContext";
 import ModeToggle from "@/components/mode-toggle";
 import Logo from "@/components/Logo";
 import Footer from "@/components/layout/Footer";
+import SkipLink, { MAIN_CONTENT_ID } from "@/components/SkipLink";
+import DisclosureMenu from "@/components/DisclosureMenu";
 import { LogIn, UserPlus, Menu } from "lucide-react";
 
 interface PublicLayoutProps {
@@ -16,23 +18,24 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
 
   return (
     <div className="flex flex-col min-h-screen">
+      <SkipLink />
       {/* Navbar för publik sida */}
       <div className="navbar sticky top-0 z-40 bg-base-100/80 supports-[backdrop-filter]:bg-base-100/70 backdrop-blur border-b border-base-300/60 shadow-sm">
         <div className="navbar-start">
           {/* Mobilmeny — nav-länkarna (och auth på de minsta skärmarna) */}
-          <div className="dropdown lg:hidden">
-            <div
-              tabIndex={0}
-              role="button"
-              className="btn btn-ghost btn-square"
-              aria-label="Öppna meny"
-            >
-              <Menu className="h-5 w-5" />
-            </div>
+          <DisclosureMenu
+            label="Öppna huvudmeny"
+            trigger={<Menu className="h-5 w-5" aria-hidden="true" />}
+            rootClassName="dropdown lg:hidden"
+            buttonClassName="btn btn-ghost btn-square"
+            panelClassName="dropdown-content mt-3 z-50 w-56 rounded-box border border-base-300/60 bg-base-100 p-2 shadow-lg"
+          >
             <ul
-              tabIndex={0}
-              className="menu menu-sm dropdown-content mt-3 z-50 p-2 shadow-lg bg-base-100 rounded-box w-56 border border-base-300/60"
+              className="menu menu-sm"
             >
+              <li>
+                <Link to="/bookings">Boka tid</Link>
+              </li>
               <li>
                 <Link to="/#about">Om oss</Link>
               </li>
@@ -45,7 +48,7 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
               {/* Auth-åtgärder finns här bara när de är dolda i navbar-end (under sm) */}
               <li className="sm:hidden mt-1 border-t border-base-300/60 pt-1">
                 {isAuthenticated ? (
-                  <Link to="/dashboard">Till Dashboard</Link>
+                  <Link to="/dashboard">Till översikten</Link>
                 ) : (
                   <Link to="/login">Logga in</Link>
                 )}
@@ -56,7 +59,7 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
                 </li>
               )}
             </ul>
-          </div>
+          </DisclosureMenu>
 
           <button
             className="btn btn-ghost px-2"
@@ -69,6 +72,9 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
 
         <div className="navbar-center hidden lg:flex">
           <nav className="flex items-center gap-4">
+            <Link to="/bookings" className="link link-hover text-base-content/80">
+              Boka tid
+            </Link>
             <Link to="/#about" className="link link-hover text-base-content/80">
               Om oss
             </Link>
@@ -87,7 +93,7 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
           <div className="hidden sm:flex items-center gap-2">
             {isAuthenticated ? (
               <Link to="/dashboard" className="btn btn-primary btn-sm">
-                Till Dashboard
+                Till översikten
               </Link>
             ) : (
               <>
@@ -106,7 +112,9 @@ const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
       </div>
 
       {/* Main Content */}
-      <main className="flex-1">{children}</main>
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 focus:outline-none">
+        {children}
+      </main>
 
       {/* Footer */}
       <Footer />

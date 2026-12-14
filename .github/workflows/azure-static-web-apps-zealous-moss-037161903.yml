@@ -9,22 +9,57 @@ on:
     branches:
       - Development
 
+concurrency:
+  group: azure-static-web-apps-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build_and_deploy_job:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
     runs-on: ubuntu-latest
     name: Build and Deploy Job
 
-    env:
-      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
-      VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
-      VITE_STRIPE_PUBLISHABLE_KEY: ${{ vars.VITE_STRIPE_PUBLISHABLE_KEY }}
-
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           submodules: true
           lfs: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Install Chromium for browser smoke tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser smoke tests
+        run: npm run test:e2e
+
+      - name: Build (includes type-check)
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_SIGNALR_BASE_URL: ${{ vars.VITE_SIGNALR_BASE_URL }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          VITE_STRIPE_PUBLISHABLE_KEY: ${{ vars.VITE_STRIPE_PUBLISHABLE_KEY }}
+          # Måste vara samma värden som backendens Deployment:TenantSlug och
+          # Deployment:OrganizationSlug. Den publika klinikprofilen slås upp med
+          # dem, så avviker de får sajten en tom profil — ingen logotyp, inga
+          # färger, ingen salongslista — utan något felmeddelande som säger varför.
+          # Sätts uttryckligen här så att nästa klinik ser att de hör ihop.
+          VITE_TENANT_SLUG: ${{ vars.VITE_TENANT_SLUG }}
+          VITE_ORGANIZATION_SLUG: ${{ vars.VITE_ORGANIZATION_SLUG }}
+        run: npm run build
 
       - name: Build And Deploy
         id: builddeploy
@@ -34,9 +69,11 @@ jobs:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           action: "upload"
 
-          app_location: "/"
+          # Upload exactly the artifact built and checked above.
+          app_location: "dist"
           api_location: ""
-          output_location: "dist"
+          output_location: ""
+          skip_app_build: true
 
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'

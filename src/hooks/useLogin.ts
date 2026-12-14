@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { loginUser as loginUserApi } from "../services/api/authService";
+import { homePathForRole } from "../services/roleHome";
 
 export function useLogin() {
   const [error, setError] = useState<string | null>(null);
@@ -12,15 +13,17 @@ export function useLogin() {
     setError(null);
 
     try {
-      await loginUserApi(email, password);
+      const session = await loginUserApi(email, password);
       setLoading(false);
-      navigate("/dashboard");
+      // Personal ska landa i sin egen översikt, inte i kundens. Tidigare
+      // skickades alla till /dashboard.
+      navigate(homePathForRole(session?.role));
     } catch (err: unknown) {
       setLoading(false);
       if (err instanceof Error) {
         setError(err.message);
       } else {
-        setError("An unexpected error occurred");
+        setError("Ett oväntat fel inträffade. Försök igen.");
       }
     }
   };

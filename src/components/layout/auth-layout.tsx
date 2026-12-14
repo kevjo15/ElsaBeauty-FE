@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, BadgeCheck, ShieldCheck } from "lucide-react";
 import ModeToggle from "@/components/mode-toggle";
 import Logo from "@/components/Logo";
+import SkipLink, { MAIN_CONTENT_ID } from "@/components/SkipLink";
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -15,6 +16,7 @@ interface AuthLayoutProps {
 const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
   return (
     <div className="min-h-svh grid lg:grid-cols-2">
+      <SkipLink />
       {/* Varumärkespanel (desktop) */}
       <aside className="relative hidden lg:flex flex-col justify-between overflow-hidden bg-primary text-primary-content p-10">
         {/* Mjuka ljusfläckar */}
@@ -49,16 +51,16 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
         </Link>
 
         <div className="relative max-w-md">
-          <h2 className="font-display text-4xl font-semibold leading-tight">
+          <p className="font-display text-4xl font-semibold leading-tight">
             Skönhetsvård med medicinsk trygghet.
-          </h2>
-          <p className="mt-4 text-primary-content/80">
+          </p>
+          <p className="mt-4 text-primary-content">
             Boka fillers, botox och microneedling hos legitimerad
             distriktssköterska — naturliga resultat, alltid på dina villkor.
           </p>
         </div>
 
-        <div className="relative flex flex-wrap gap-x-6 gap-y-2 text-sm text-primary-content/80">
+        <div className="relative flex flex-wrap gap-x-6 gap-y-2 text-sm text-primary-content">
           <span className="inline-flex items-center gap-2">
             <BadgeCheck className="h-4 w-4" />
             Legitimerad distriktssköterska
@@ -71,7 +73,11 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
       </aside>
 
       {/* Formulärsida — subtil gradient i ljust läge, ren bas i mörkt */}
-      <main className="flex flex-col p-4 md:p-8 bg-gradient-to-b from-base-200/60 via-base-100 to-base-200/40 dark:bg-none">
+      <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
+        className="flex flex-col p-4 md:p-8 bg-gradient-to-b from-base-200/60 via-base-100 to-base-200/40 dark:bg-none focus:outline-none"
+      >
         <div className="flex items-center justify-between">
           <Link to="/" className="btn btn-ghost btn-sm">
             <ArrowLeft className="h-4 w-4" />

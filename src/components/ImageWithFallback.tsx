@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImageOff } from "lucide-react";
 
 type ImageWithFallbackProps = {
@@ -22,12 +22,24 @@ const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
 }) => {
   const [hasError, setHasError] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
+  const imageRef = useRef<HTMLImageElement>(null);
 
   // Nollställ vid ny källa — annars fastnar en tidigare felad bild i fallback
   // även när en ny giltig src ges (t.ex. byt bild i admin, eller ny SAS-URL).
   useEffect(() => {
     setHasError(false);
     setIsLoaded(false);
+  }, [src]);
+
+  // En bild som redan ligger i cachen är färdig innan React hinner koppla på
+  // onLoad, och då avfyras den aldrig. Utan den här kontrollen blir skelettet
+  // kvar för alltid med bilden osynlig bakom — vilket drabbar just de bilder
+  // som cachas hårdast, som paketerade filer med hashat namn.
+  useEffect(() => {
+    const image = imageRef.current;
+    if (image?.complete && image.naturalWidth > 0) {
+      setIsLoaded(true);
+    }
   }, [src]);
 
   if (!src || hasError) {
@@ -49,6 +61,7 @@ const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
         <div className="absolute inset-0 skeleton" aria-hidden="true" />
       )}
       <img
+        ref={imageRef}
         src={src}
         alt={alt}
         loading={loading}

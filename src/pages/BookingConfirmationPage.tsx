@@ -1,3 +1,4 @@
+import { useBrand } from "@/contexts/BrandContext";
 import React, { useEffect, useState } from "react";
 import { useParams, useLocation, Link } from "react-router-dom";
 import MainLayout from "@/components/layout/main-layout";
@@ -5,7 +6,7 @@ import { format } from "date-fns";
 import { sv } from "date-fns/locale";
 import { getBookingById, type BookingResponse } from "@/services/api";
 import { useServices } from "@/hooks/useServices";
-import { CheckCircle2, Calendar, Clock, CreditCard, User } from "lucide-react";
+import { CheckCircle2, Calendar, Clock, CreditCard, User, MapPin } from "lucide-react";
 
 /**
  * Visar vad som betalats/sparats vid bokningen: hela beloppet online,
@@ -45,6 +46,7 @@ const BookingConfirmationPage: React.FC = () => {
   const { bookingId } = useParams<{ bookingId: string }>();
   const location = useLocation();
   const { services } = useServices();
+  const { profile } = useBrand();
 
   const stateBookingDetails = location.state?.bookingDetails;
 
@@ -88,8 +90,9 @@ const BookingConfirmationPage: React.FC = () => {
         <div className="container mx-auto py-6 max-w-2xl">
           <div className="card bg-base-100 shadow-xl">
             <div className="card-body items-center">
-              <span className="loading loading-spinner loading-lg" />
-              <p className="mt-4">Laddar bokningsdetaljer...</p>
+              <h1 className="sr-only">Bokningsbekräftelse</h1>
+              <span className="loading loading-spinner loading-lg" aria-hidden="true" />
+              <p className="mt-4" role="status">Laddar bokningsdetaljer...</p>
             </div>
           </div>
         </div>
@@ -106,7 +109,7 @@ const BookingConfirmationPage: React.FC = () => {
               <h1 className="text-2xl font-bold mb-4">Bokningsbekräftelse</h1>
               <p className="text-base-content/70">{error || "Inga bokningsdetaljer hittades."}</p>
               <div className="flex gap-2 mt-6">
-                <Link to="/dashboard" className="btn btn-ghost">Till Dashboard</Link>
+                <Link to="/dashboard" className="btn btn-ghost">Till översikten</Link>
                 <Link to="/bookings/history" className="btn btn-primary">Mina bokningar</Link>
               </div>
             </div>
@@ -127,7 +130,7 @@ const BookingConfirmationPage: React.FC = () => {
   );
 
   if (stateBookingDetails) {
-    const { service, employee, date, slot, paymentStatus, amountPaid, hasSavedCard } =
+    const { service, employee, date, slot, paymentStatus, amountPaid, hasSavedCard, locationName } =
       stateBookingDetails;
     const employeeName = employee
       ? [employee.firstName, employee.lastName].filter(Boolean).join(" ") || employee.email
@@ -141,10 +144,11 @@ const BookingConfirmationPage: React.FC = () => {
               <div className="w-16 h-16 bg-success/10 rounded-full flex items-center justify-center mb-4">
                 <CheckCircle2 className="h-10 w-10 text-success" />
               </div>
-              <h2 className="card-title text-2xl">Tack för din bokning!</h2>
+              <h1 className="card-title text-2xl">Tack för din bokning!</h1>
               <p className="text-base-content/70">En bekräftelse har skickats till din e-post.</p>
               <div className="divider" />
               <div className="space-y-4 w-full">
+                {locationName && <DetailRow icon={<MapPin className="h-5 w-5 text-primary" />} label="Salong" value={locationName} />}
                 <DetailRow icon={<Calendar className="h-5 w-5 text-primary" />} label="Tjänst" value={service.name} />
                 {employeeName && (
                   <DetailRow icon={<User className="h-5 w-5 text-primary" />} label="Medarbetare" value={employeeName} />
@@ -173,7 +177,7 @@ const BookingConfirmationPage: React.FC = () => {
                 />
               </div>
               <div className="card-actions justify-center mt-6 gap-2">
-                <Link to="/dashboard" className="btn btn-ghost">Till Dashboard</Link>
+                <Link to="/dashboard" className="btn btn-ghost">Till översikten</Link>
                 <Link to="/bookings/history" className="btn btn-primary">Mina bokningar</Link>
               </div>
             </div>
@@ -195,10 +199,11 @@ const BookingConfirmationPage: React.FC = () => {
             <div className="w-16 h-16 bg-success/10 rounded-full flex items-center justify-center mb-4">
               <CheckCircle2 className="h-10 w-10 text-success" />
             </div>
-            <h2 className="card-title text-2xl">Bokningsbekräftelse</h2>
+            <h1 className="card-title text-2xl">Bokningsbekräftelse</h1>
             <p className="text-base-content/70">Här är detaljerna för din bokning.</p>
             <div className="divider" />
             <div className="space-y-4 w-full">
+              {profile.locations.length > 1 && booking?.locationName && <DetailRow icon={<MapPin className="h-5 w-5 text-primary" />} label="Salong" value={booking.locationName} />}
               <DetailRow icon={<Calendar className="h-5 w-5 text-primary" />} label="Tjänst" value={getServiceName(booking!.serviceId)} />
               {employeeName && (
                 <DetailRow icon={<User className="h-5 w-5 text-primary" />} label="Medarbetare" value={employeeName} />
@@ -227,7 +232,7 @@ const BookingConfirmationPage: React.FC = () => {
               />
             </div>
             <div className="card-actions justify-center mt-6 gap-2">
-              <Link to="/dashboard" className="btn btn-ghost">Till Dashboard</Link>
+              <Link to="/dashboard" className="btn btn-ghost">Till översikten</Link>
               <Link to="/bookings/history" className="btn btn-primary">Mina bokningar</Link>
             </div>
           </div>

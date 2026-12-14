@@ -20,6 +20,8 @@ import {
 } from "@/services/api/categoriesAPI";
 import type { Service, CategoryWithServices } from "@/services/api/types";
 import ImageWithFallback from "@/components/ImageWithFallback";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import ModalDialog from "@/components/ModalDialog";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -58,12 +60,12 @@ const serviceSchema = z
       .max(50, "Högst 50 tecken"),
     description: z.string().max(500, "Högst 500 tecken"),
     durationMinutes: z.coerce
-      .number({ invalid_type_error: "Ange längd i minuter" })
+      .number({ error: "Ange längd i minuter" })
       .int("Ange hela minuter")
       .positive("Måste vara minst 1 minut")
       .max(1439, "Högst 23 h 59 min"),
     price: z.coerce
-      .number({ invalid_type_error: "Ange ett pris" })
+      .number({ error: "Ange ett pris" })
       .positive("Priset måste vara större än 0"),
     categoryId: z.string(),
     newCategoryName: z.string(),
@@ -94,6 +96,7 @@ const ServicesManager: React.FC = () => {
   const [services, setServices] = useState<Service[]>([]);
   const [categories, setCategories] = useState<CategoryWithServices[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Service | "new" | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Service | null>(null);
   const [saving, setSaving] = useState(false);
@@ -102,7 +105,7 @@ const ServicesManager: React.FC = () => {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const form = useForm<ServiceFormValues>({
+  const form = useForm<z.input<typeof serviceSchema>, unknown, ServiceFormValues>({
     resolver: zodResolver(serviceSchema),
     defaultValues: emptyForm,
   });
@@ -120,17 +123,24 @@ const ServicesManager: React.FC = () => {
   }, [categories]);
 
   const loadData = useCallback(async () => {
-    const [svcs, cats] = await Promise.all([
-      getAllServices(),
-      getCategoriesWithServices(),
-    ]);
-    setServices(svcs);
-    setCategories(cats);
-    setLoading(false);
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [svcs, cats] = await Promise.all([
+        getAllServices(),
+        getCategoriesWithServices(),
+      ]);
+      setServices(svcs);
+      setCategories(cats);
+    } catch {
+      setLoadError("Kunde inte hämta behandlingar och kategorier.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
   // Frigör objekt-URL:en när förhandsvisningen byts eller stängs
@@ -277,24 +287,93 @@ const ServicesManager: React.FC = () => {
             <Sparkles className="h-5 w-5 text-primary" />
             Hantera behandlingar
           </h2>
-          <button className="btn btn-primary btn-sm" onClick={openCreate}>
+          <button
+            className="btn btn-primary btn-sm"
+            onClick={openCreate}
+            disabled={loading || loadError !== null}
+          >
             <Plus className="h-4 w-4" />
             Ny behandling
           </button>
         </div>
 
         {loading ? (
-          <div className="py-8 text-center">
-            <span className="loading loading-spinner loading-md" />
+          <div role="status" className="py-8 text-center">
+            <span className="loading loading-spinner loading-md" aria-hidden="true" />
+            <span className="sr-only">Laddar behandlingar...</span>
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="alert alert-error mt-4 flex-wrap">
+            <span>{loadError}</span>
+            <button type="button" className="btn btn-sm" onClick={() => void loadData()}>
+              Försök igen
+            </button>
           </div>
         ) : services.length === 0 ? (
-          <p className="mt-4 text-sm text-base-content/60">
+          <p className="mt-4 text-sm text-base-content/70">
             Inga behandlingar ännu. Skapa den första med "Ny behandling".
           </p>
         ) : (
-          <div className="mt-4 overflow-x-auto">
+          <>
+          <div className="mt-4 space-y-3 md:hidden">
+            {services.map((service) => (
+              <article key={service.id} className="rounded-lg border border-base-300 p-3">
+                <div className="flex min-w-0 gap-3">
+                  <div className="h-14 w-20 shrink-0 overflow-hidden rounded-md">
+                    <ImageWithFallback
+                      src={service.imageUrl}
+                      alt={service.name}
+                      className="h-full w-full object-cover"
+                      fallbackText=""
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="break-words font-medium">{service.name}</h3>
+                    {service.description && (
+                      <p className="mt-1 line-clamp-2 text-xs text-base-content/70">
+                        {service.description}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <dt className="text-xs text-base-content/70">Kategori</dt>
+                    <dd>{categoryByServiceId.get(service.id)?.name || "Ingen kategori"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-base-content/70">Längd</dt>
+                    <dd>{timeSpanToMinutes(service.duration)} min</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-base-content/70">Pris</dt>
+                    <dd className="font-medium">{service.price} kr</dd>
+                  </div>
+                </dl>
+                <div className="mt-3 flex gap-2 border-t border-base-300 pt-3">
+                  <button
+                    className="btn btn-ghost btn-sm flex-1"
+                    onClick={() => openEdit(service)}
+                    aria-label={`Redigera ${service.name}`}
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                    Redigera
+                  </button>
+                  <button
+                    className="btn btn-ghost btn-sm flex-1 text-error"
+                    onClick={() => setDeleteTarget(service)}
+                    aria-label={`Ta bort ${service.name}`}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    Ta bort
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+          <div className="mt-4 hidden overflow-x-auto md:block">
             <table className="table table-sm">
-              <thead>
+              <thead className="text-base-content">
                 <tr>
                   <th className="w-20">Bild</th>
                   <th>Behandling</th>
@@ -320,7 +399,7 @@ const ServicesManager: React.FC = () => {
                     <td>
                       <div className="font-medium">{s.name}</div>
                       {s.description && (
-                        <div className="text-xs text-base-content/60 line-clamp-1 max-w-xs">
+                        <div className="text-xs text-base-content/70 line-clamp-1 max-w-xs">
                           {s.description}
                         </div>
                       )}
@@ -331,7 +410,7 @@ const ServicesManager: React.FC = () => {
                           {categoryByServiceId.get(s.id)!.name}
                         </span>
                       ) : (
-                        <span className="text-xs text-base-content/40">–</span>
+                        <span className="text-xs text-base-content/70">–</span>
                       )}
                     </td>
                     <td className="text-right whitespace-nowrap">
@@ -365,17 +444,19 @@ const ServicesManager: React.FC = () => {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 
       {/* Skapa/redigera-modal */}
-      {editing && (
-        <dialog className="modal modal-open">
-          <div className="modal-box max-w-lg">
-            <h3 className="font-bold text-lg">
-              {editing === "new" ? "Ny behandling" : `Redigera ${editing.name}`}
-            </h3>
-
+      <ModalDialog
+        open={editing !== null}
+        title={editing === "new" ? "Ny behandling" : `Redigera ${editing?.name || "behandling"}`}
+        busy={saving}
+        onClose={closeModal}
+        boxClassName="max-w-lg"
+      >
+        {editing && (
             <form onSubmit={form.handleSubmit(onSubmit)} className="mt-4 space-y-3">
               <div className="form-control">
                 <label className="label py-1" htmlFor="svc-name">
@@ -383,6 +464,7 @@ const ServicesManager: React.FC = () => {
                 </label>
                 <input
                   id="svc-name"
+                  data-modal-initial-focus
                   type="text"
                   className="input input-bordered w-full"
                   {...form.register("name")}
@@ -409,7 +491,7 @@ const ServicesManager: React.FC = () => {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="form-control">
                   <label className="label py-1" htmlFor="svc-duration">
                     <span className="label-text">Längd (minuter)</span>
@@ -488,7 +570,7 @@ const ServicesManager: React.FC = () => {
 
               <div className="form-control">
                 <span className="label py-1 label-text">Bild</span>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                   <div className="w-28 h-[70px] rounded-md overflow-hidden shrink-0">
                     <ImageWithFallback
                       src={editingImageUrl}
@@ -499,7 +581,7 @@ const ServicesManager: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    className="btn btn-outline btn-sm"
+                    className="btn btn-outline btn-sm min-w-0 sm:flex-1"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={saving}
                   >
@@ -514,57 +596,44 @@ const ServicesManager: React.FC = () => {
                     onChange={onImageSelected}
                   />
                 </div>
-                <p className="mt-1 text-xs text-base-content/50">
+                <p className="mt-1 text-xs text-base-content/70">
                   JPG, PNG eller WebP, högst 5 MB.
                 </p>
               </div>
 
-              <div className="modal-action">
+              <div className="modal-action flex-col items-stretch sm:flex-row sm:items-center">
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-ghost w-full sm:w-auto"
                   onClick={closeModal}
                   disabled={saving}
                 >
                   Avbryt
                 </button>
-                <button type="submit" className="btn btn-primary" disabled={saving}>
-                  {saving && <span className="loading loading-spinner loading-xs" />}
+                <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={saving}>
+                  {saving && <span className="loading loading-spinner loading-xs" aria-hidden="true" />}
                   {editing === "new" ? "Skapa" : "Spara"}
                 </button>
               </div>
             </form>
-          </div>
-          <div className="modal-backdrop bg-black/30" onClick={closeModal} />
-        </dialog>
-      )}
+        )}
+      </ModalDialog>
 
       {/* Ta bort-bekräftelse */}
-      {deleteTarget && (
-        <dialog className="modal modal-open">
-          <div className="modal-box">
-            <h3 className="font-bold text-lg">Ta bort behandling</h3>
-            <p className="py-4">
-              Vill du ta bort <strong>{deleteTarget.name}</strong>? Detta går
-              inte att ångra. Behandlingar med bokningar kan inte tas bort.
-            </p>
-            <div className="modal-action">
-              <button
-                className="btn btn-ghost"
-                onClick={() => setDeleteTarget(null)}
-                disabled={deleting}
-              >
-                Avbryt
-              </button>
-              <button className="btn btn-error" onClick={onDelete} disabled={deleting}>
-                {deleting && <span className="loading loading-spinner loading-xs" />}
-                Ta bort
-              </button>
-            </div>
-          </div>
-          <div className="modal-backdrop bg-black/30" onClick={() => !deleting && setDeleteTarget(null)} />
-        </dialog>
-      )}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Ta bort behandling"
+        description={
+          deleteTarget
+            ? `Vill du ta bort ${deleteTarget.name}? Detta går inte att ångra. Behandlingar med bokningar kan inte tas bort.`
+            : ""
+        }
+        confirmLabel="Ta bort"
+        busy={deleting}
+        destructive
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void onDelete()}
+      />
     </section>
   );
 };

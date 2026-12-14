@@ -29,16 +29,18 @@ const ForgotPasswordPage = () => {
           {sent ? (
             <div className="text-center py-4">
               <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-success/10 text-success ring-1 ring-success/20">
-                <MailCheck className="h-7 w-7" />
+                <MailCheck className="h-7 w-7" aria-hidden="true" />
               </div>
-              <h2 className="card-title justify-center text-2xl">
-                Kolla din inkorg
-              </h2>
-              <p className="mt-2 text-base-content/70">
-                Om <span className="font-medium">{email}</span> finns hos oss
-                har vi skickat en länk för att återställa lösenordet. Glöm inte
-                att titta i skräpposten.
-              </p>
+              <div role="status" aria-live="polite">
+                <h1 className="card-title justify-center text-2xl">
+                  Kolla din inkorg
+                </h1>
+                <p className="mt-2 text-base-content/70">
+                  Om <span className="font-medium">{email}</span> finns hos oss
+                  har vi skickat en länk för att återställa lösenordet. Glöm inte
+                  att titta i skräpposten.
+                </p>
+              </div>
               <Link to="/login" className="btn btn-primary mt-6">
                 Tillbaka till inloggningen
               </Link>
@@ -47,13 +49,17 @@ const ForgotPasswordPage = () => {
             <>
               <div className="flex items-center gap-2">
                 <KeyRound className="h-5 w-5 text-primary" />
-                <h2 className="card-title text-2xl">Glömt lösenordet?</h2>
+                <h1 className="card-title text-2xl">Glömt lösenordet?</h1>
               </div>
               <p className="text-base-content/70">
                 Ingen fara. Ange din e-postadress så skickar vi en länk där du
                 kan välja ett nytt.
               </p>
-              <form onSubmit={handleSubmit} className="mt-2 flex flex-col gap-5">
+              <form
+                onSubmit={handleSubmit}
+                className="mt-2 flex flex-col gap-5"
+                aria-busy={loading}
+              >
                 <div className="form-control w-full">
                   <label htmlFor="email" className="label">
                     <span className="label-text">E-post</span>
@@ -66,6 +72,7 @@ const ForgotPasswordPage = () => {
                     className="input input-bordered w-full"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    disabled={loading}
                     required
                   />
                 </div>
@@ -75,9 +82,9 @@ const ForgotPasswordPage = () => {
                   disabled={loading}
                 >
                   {loading ? (
-                    <span className="loading loading-spinner loading-sm" />
+                    <span className="loading loading-spinner loading-sm" aria-hidden="true" />
                   ) : null}
-                  Skicka återställningslänk
+                  {loading ? "Skickar återställningslänk..." : "Skicka återställningslänk"}
                 </button>
               </form>
               <div className="mt-2 text-center text-sm">
